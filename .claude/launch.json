@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backoffice-mocks",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["vite", "--mode", "development", "--port", "5174"],
+      "env": { "VITE_ENABLE_MOCKS": "true" },
+      "port": 5174
+    }
+  ]
+}

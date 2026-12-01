@@ -5,6 +5,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 import PageHeader from '@/Components/layout/PageHeader.vue'
 import CompanySettingsForm from '@/Components/settings/CompanySettingsForm.vue'
+import CompanyLogoCard from '@/Components/settings/CompanyLogoCard.vue'
 import { getApiErrorMessage } from '@/utils/api-error'
 import { useCompanySettingsStore } from '@/stores/company-settings.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
@@ -55,7 +56,7 @@ async function submit(next: TenantSettings) {
   <div class="mx-auto w-full max-w-[900px]">
     <PageHeader>
       <template #title>Paramètres de l’entreprise</template>
-      <template #description>Règles de pointage, contrôles de présence et conservation des données.</template>
+      <template #description>Logo, règles de pointage, contrôles de présence et conservation des données.</template>
       <template #actions><v-btn variant="text" prepend-icon="mdi-arrow-left" :to="{ name: 'admin-settings' }">Retour</v-btn></template>
     </PageHeader>
 
@@ -75,6 +76,8 @@ async function submit(next: TenantSettings) {
           <div><p class="text-xs text-[#848484]">Contrat</p><p class="mt-1 font-medium">{{ contract }}</p></div>
         </v-card-text>
       </v-card>
+
+      <CompanyLogoCard :company-name="company.name" />
 
       <v-alert v-if="!hasSettings" class="mb-6" type="info" variant="tonal" text="Votre entreprise n’a pas encore de paramètres. Les valeurs recommandées sont proposées : vérifiez-les puis enregistrez." />
 

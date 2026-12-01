@@ -22,7 +22,11 @@ const isAdministrator = computed(() => authStore.activeRole === 'administrator')
         </v-list-item>
         <template v-if="isAdministrator">
           <v-divider />
-          <v-list-item prepend-icon="mdi-domain" title="Paramètres de l’entreprise" subtitle="Rayon, tolérance de retard, contrôles de présence et conservation des données." :to="{ name: 'admin-company-settings' }">
+          <v-list-item prepend-icon="mdi-domain" title="Paramètres de l’entreprise" subtitle="Logo, rayon, tolérance de retard, contrôles de présence et conservation des données." :to="{ name: 'admin-company-settings' }">
+            <template #append><v-icon icon="mdi-chevron-right" /></template>
+          </v-list-item>
+          <v-divider />
+          <v-list-item prepend-icon="mdi-shield-account-outline" title="Gestion des droits" subtitle="Choisissez ce que chaque superviseur peut modifier dans le back-office." :to="{ name: 'admin-supervisor-rights' }">
             <template #append><v-icon icon="mdi-chevron-right" /></template>
           </v-list-item>
         </template>
