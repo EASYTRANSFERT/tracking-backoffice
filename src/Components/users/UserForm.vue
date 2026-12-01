@@ -49,8 +49,24 @@ const currentPasswordRule = (value: string) => !data.password || Boolean(value) 
 const passwordRule = (value: string) => (!value && !passwordRequired.value) || strongEnoughPassword(value)
 const strongEnoughPassword = (value: string) =>
   value.length >= 12 || 'Le mot de passe doit contenir au moins 12 caractères'
+// Photo de profil : exigée par l'API à la création d'un agent ou d'un chef d'équipe (envoi en multipart).
+// Les comptes back-office se créent toujours sans photo ; elle se change ensuite depuis la fiche.
+// Aucun contrôle côté client : le serveur vérifie la photo (présence, type, taille) et son message est affiché tel quel.
+const photo = ref<File | File[] | null>(null)
+const photoFile = computed(() => (Array.isArray(photo.value) ? photo.value[0] : photo.value) ?? undefined)
+const photoPreview = ref<string>()
+const showPhoto = computed(() => !props.user && roleCanHaveTeam.value)
+// L'URL d'aperçu est libérée au changement de fichier comme au démontage (arrêt du watcher).
+watch(photoFile, (file, _old, onCleanup) => {
+  const url = file?.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
+  photoPreview.value = url
+  onCleanup(() => { if (url) URL.revokeObjectURL(url) })
+  emit('dirtyChange', true)
+})
 watch(data, () => emit('dirtyChange', true), { deep: true })
-watch(() => data.role, () => { if (!roleCanHaveTeam.value) data.teamId = undefined })
+watch(() => data.role, () => {
+  if (!roleCanHaveTeam.value) { data.teamId = undefined; photo.value = null }
+})
 async function submit() {
   const result = await form.value?.validate()
   if (!result?.valid) return
@@ -61,6 +77,7 @@ async function submit() {
     password: roleHasCredentials.value ? data.password : '',
     phone: normalizePhone(data.phone),
     teamId: data.teamId || undefined,
+    photo: showPhoto.value ? photoFile.value : undefined,
   })
 }
 </script>
@@ -71,6 +88,25 @@ async function submit() {
       <v-card-title class="flex items-center gap-3 px-6 py-5"><v-avatar color="red-lighten-5" rounded="lg"><v-icon icon="mdi-account-edit-outline" color="primary" /></v-avatar><div><h2 class="text-base font-bold">{{ title }}</h2><p class="mt-1 text-xs font-normal text-[#747985]">{{ description }}</p></div></v-card-title>
       <v-divider />
       <v-card-text class="grid gap-x-5 gap-y-2 px-6 py-6 md:grid-cols-2">
+        <div v-if="showPhoto" class="flex items-start gap-4 md:col-span-2">
+          <v-avatar size="72" color="grey-lighten-3">
+            <v-img v-if="photoPreview" :src="photoPreview" alt="Aperçu de la photo de profil" cover />
+            <v-icon v-else icon="mdi-account-circle-outline" size="40" color="grey" />
+          </v-avatar>
+          <v-file-input
+            v-model="photo"
+            class="flex-1"
+            variant="outlined"
+            label="Photo de profil"
+            accept="image/jpeg,image/png,image/webp"
+            prepend-icon=""
+            prepend-inner-icon="mdi-camera"
+            show-size
+            clearable
+            hint="Visage bien visible — JPEG, PNG ou WebP, 5 Mo maximum"
+            persistent-hint
+          />
+        </div>
         <v-text-field v-model="data.firstName" label="Prénom" :rules="[required]" />
         <v-text-field v-model="data.lastName" label="Nom" :rules="[required]" />
         <v-text-field v-model="data.phone" label="Téléphone" placeholder="+2250700000000" hint="Format international avec indicatif pays" persistent-hint inputmode="tel" autocomplete="tel" :rules="[required,internationalPhone]" maxlength="14"/>
