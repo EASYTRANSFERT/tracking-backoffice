@@ -41,9 +41,10 @@ describe('CompanyLogoCard', () => {
     expect(wrapper.emitted('change')).toBeUndefined()
   })
 
-  it('refuse une image de plus de 2 Mo', async () => {
+  it('accepte une image lourde (aucune limite de taille)', async () => {
     const wrapper = mountCard()
-    await choose(wrapper, new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'logo.png', { type: 'image/png' }))
-    expect(wrapper.text()).toContain('Image trop lourde')
+    await choose(wrapper, new File([new Uint8Array(5 * 1024 * 1024)], 'logo.png', { type: 'image/png' }))
+    expect(wrapper.find('img').exists()).toBe(true)
+    expect(wrapper.emitted('change')).toHaveLength(1)
   })
 })

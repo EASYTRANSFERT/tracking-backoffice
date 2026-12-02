@@ -5,7 +5,6 @@ import { onBeforeUnmount, ref } from 'vue'
  * Logo de l'entreprise, en tête de la carte entreprise : une vignette cliquable (ou glisser-déposer)
  * et un lien discret. Choix et aperçu seulement : l'envoi à l'API viendra quand le point d'accès sera défini.
  */
-const MAX_SIZE_MB = 2
 const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
 
 defineProps<{ companyName: string }>()
@@ -26,7 +25,6 @@ function pick(file?: File | null) {
   if (!file) return
   error.value = null
   if (!ACCEPTED_TYPES.includes(file.type)) { error.value = 'Format non pris en charge (PNG, JPG, WEBP ou SVG).'; return }
-  if (file.size > MAX_SIZE_MB * 1024 * 1024) { error.value = `Image trop lourde : ${MAX_SIZE_MB} Mo au maximum.`; return }
   setPreview(file)
 }
 
@@ -58,7 +56,7 @@ onBeforeUnmount(() => { if (previewUrl.value) URL.revokeObjectURL(previewUrl.val
       class="group relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg transition-colors"
       :class="previewUrl ? 'bg-white ring-1 ring-[#e6e7ea]' : dragging ? 'bg-red-100 ring-1 ring-primary' : 'bg-red-50'"
       :aria-label="previewUrl ? 'Changer le logo' : 'Ajouter un logo'"
-      :title="`PNG, JPG, WEBP ou SVG, ${MAX_SIZE_MB} Mo au maximum`"
+      title="PNG, JPG, WEBP ou SVG"
       @click="open"
       @dragover.prevent="dragging = true"
       @dragleave="dragging = false"
