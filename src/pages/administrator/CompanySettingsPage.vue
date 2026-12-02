@@ -65,19 +65,15 @@ async function submit(next: TenantSettings) {
 
     <template v-else-if="company">
       <v-card class="mb-6">
-        <v-card-title class="flex items-center gap-3 px-6 py-5">
-          <v-avatar color="red-lighten-5" rounded="lg"><v-icon icon="mdi-domain" color="primary" /></v-avatar>
-          <div><h2 class="text-base font-bold">{{ company.name }}</h2><p class="mt-1 text-xs font-normal text-[#747985]">Ces informations sont gérées par KAYBIC AFRICA.</p></div>
-        </v-card-title>
+        <v-card-title class="px-6 py-5"><CompanyLogoCard :company-name="company.name" /></v-card-title>
         <v-divider />
         <v-card-text class="grid gap-5 px-6 py-6 sm:grid-cols-3">
           <div><p class="text-xs text-[#848484]">Pays</p><p class="mt-1 font-medium">{{ company.country }}</p></div>
           <div><p class="text-xs text-[#848484]">Fuseau horaire</p><p class="mt-1 font-medium">{{ company.timezone }}</p></div>
           <div><p class="text-xs text-[#848484]">Contrat</p><p class="mt-1 font-medium">{{ contract }}</p></div>
+          <p class="text-xs text-[#848484] sm:col-span-3">Pays, fuseau et contrat sont gérés par KAYBIC AFRICA.</p>
         </v-card-text>
       </v-card>
-
-      <CompanyLogoCard :company-name="company.name" />
 
       <v-alert v-if="!hasSettings" class="mb-6" type="info" variant="tonal" text="Votre entreprise n’a pas encore de paramètres. Les valeurs recommandées sont proposées : vérifiez-les puis enregistrez." />
 

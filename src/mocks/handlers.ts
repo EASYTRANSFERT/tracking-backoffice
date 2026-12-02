@@ -2,6 +2,7 @@ import { http, HttpResponse, type DefaultBodyType } from 'msw'
 
 import { mockEnterpriseUsers, mockMissions, mockSites, mockTeams } from '@/mocks/administrator-data'
 import { mockAuthUsers, findMockAuthUserByCredentials, findMockAuthUserById } from '@/mocks/auth-users'
+import { mockAccessToken, mockRefreshToken, mockRefreshTokenUserId, mockRequestClaims } from '@/mocks/mock-tokens'
 import { mockCompanies, mockOffers } from '@/mocks/operator-data'
 import type { AccessTokenResponse, ConfirmTotpRequest, LoginChallengeResponse, LoginRequest, RefreshRequest, SessionResponse, SetupPasswordRequest, TotpCodeRequest } from '@/types/auth'
 import type { ApiProblemDetails } from '@/types/api'
@@ -52,6 +53,13 @@ const tenants: TenantResponse[] = mockCompanies.map((company) => {
     createdAt: company.createdAt, updatedAt: company.createdAt,
   }
 })
+
+/** Jeton d'accès fictif d'un compte du jeu de données ; les comptes d'entreprise sont rattachés à la première entreprise. */
+function sessionToken(userId: string, stepUp = false) {
+  const roles = findMockAuthUserById(userId)?.user.roles ?? []
+  const tid = roles.includes('OPERATOR') ? undefined : tenants[0]?.id
+  return mockAccessToken({ sub: userId, roles, ...(tid ? { tid } : {}), ...(stepUp ? { stepUp } : {}) })
+}
 
 let teams: TeamResponse[] = mockTeams.map((team) => ({ ...team, leadUserId: team.leadUserId ?? null }))
 const missionStatusToApi: Record<(typeof mockMissions)[number]['status'], ApiMissionStatus> = {
@@ -286,7 +294,7 @@ export const handlers = [
   }),
   http.get(api('/audit-logs'), ({ request }) => {
     const params = new URL(request.url).searchParams
-    const callerId = request.headers.get('Authorization')?.replace('Bearer mock-access-token-', '')
+    const callerId = mockRequestClaims(request)?.sub
     if (params.get('tenantId') && !users.some((user) => user.id === callerId && user.roles.includes('OPERATOR'))) {
       return problem(403, 'FORBIDDEN', 'Le filtre tenantId est réservé à l’opérateur.')
     }
@@ -312,7 +320,7 @@ export const handlers = [
   }),
   http.post(api('/devices/:id/revoke'), async ({ params, request }) => {
     // Le jeton « élevé » n'est délivré que par /auth/step-up.
-    if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) {
+    if (!mockRequestClaims(request)?.stepUp) {
       return problem(401, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
     }
     const device = devices.find((item) => item.id === String(params.id))
@@ -324,7 +332,7 @@ export const handlers = [
     return HttpResponse.json(device)
   }),
   http.put(api('/users/:id/roles'), async ({ params, request }) => {
-    if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) {
+    if (!mockRequestClaims(request)?.stepUp) {
       return problem(403, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
     }
     const user = users.find((item) => item.id === String(params.id))
@@ -336,7 +344,7 @@ export const handlers = [
     return HttpResponse.json(user)
   }),
   http.post(api('/users/:id/device-replacement'), async ({ params, request }) => {
-    if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) {
+    if (!mockRequestClaims(request)?.stepUp) {
       return problem(403, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
     }
     const user = users.find((item) => item.id === String(params.id))
@@ -546,12 +554,13 @@ export const handlers = [
     const payload = (await request.json()) as ConfirmTotpRequest
     const mockUser = findMockAuthUserById(payload.userId)
     if (!mockUser || payload.code !== mockUser.totpCode) return problem(401, 'TOTP_INVALID', 'Le code de vérification est incorrect.')
-    return HttpResponse.json<SessionResponse>({ accessToken: `mock-access-token-${payload.userId}`, refreshToken: `mock-refresh-token-${payload.userId}`, tokenType: 'Bearer', expiresIn: 900 })
+    return HttpResponse.json<SessionResponse>({ accessToken: sessionToken(payload.userId), refreshToken: mockRefreshToken(payload.userId), tokenType: 'Bearer', expiresIn: 900 })
   }),
   http.post(api('/auth/refresh'), async ({ request }) => {
     const payload = (await request.json()) as RefreshRequest
-    if (!payload.refreshToken.startsWith('mock-refresh-token')) return problem(401, 'REFRESH_TOKEN_INVALID', 'Le jeton de renouvellement est invalide.')
-    return HttpResponse.json<SessionResponse>({ accessToken: `mock-access-token-${Date.now()}`, refreshToken: `mock-refresh-token-${Date.now()}`, tokenType: 'Bearer', expiresIn: 900 })
+    const userId = mockRefreshTokenUserId(payload.refreshToken)
+    if (!userId || !findMockAuthUserById(userId)) return problem(401, 'REFRESH_TOKEN_INVALID', 'Le jeton de renouvellement est invalide.')
+    return HttpResponse.json<SessionResponse>({ accessToken: sessionToken(userId), refreshToken: mockRefreshToken(userId), tokenType: 'Bearer', expiresIn: 900 })
   }),
   http.post(api('/auth/logout'), () => new HttpResponse(null, { status: 204 })),
   // Lien d'invitation fictif : tout jeton est accepté, sauf « expire » pour voir le refus.
@@ -564,7 +573,10 @@ export const handlers = [
   http.post(api('/auth/step-up'), async ({ request }) => {
     const payload = (await request.json()) as TotpCodeRequest
     if (payload.code !== '123456') return problem(401, 'TOTP_INVALID', 'Le code de vérification est incorrect.')
-    return HttpResponse.json<AccessTokenResponse>({ accessToken: `mock-elevated-token-${Date.now()}`, tokenType: 'Bearer', expiresIn: 300 })
+    // Le jeton renforcé garde l'utilisateur et l'entreprise du jeton courant.
+    const userId = mockRequestClaims(request)?.sub
+    if (!userId) return problem(401, 'UNAUTHORIZED', 'Session invalide.')
+    return HttpResponse.json<AccessTokenResponse>({ accessToken: sessionToken(userId, true), tokenType: 'Bearer', expiresIn: 300 })
   }),
 
   http.get(api('/platform/tenants'), ({ request }) => HttpResponse.json(page(request, tenants))),
@@ -857,7 +869,7 @@ export const handlers = [
   }),
   // Désigner le chef : step-up TOTP exigé, choisi parmi les membres ; l'ancien chef perd le rôle s'il ne dirige plus d'équipe.
   http.put(api('/teams/:id/lead'), async ({ params, request }) => {
-    if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) {
+    if (!mockRequestClaims(request)?.stepUp) {
       return problem(403, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
     }
     const team = teams.find((item) => item.id === String(params.id))

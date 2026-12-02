@@ -8,6 +8,7 @@ URL.createObjectURL = vi.fn(() => 'blob:logo')
 URL.revokeObjectURL = vi.fn()
 
 const mountCard = () => mount(CompanyLogoCard, { props: { companyName: 'Solibra' }, global: { plugins: [vuetify] } })
+const button = (wrapper: ReturnType<typeof mountCard>, text: string) => wrapper.findAll('button').find((item) => item.text() === text)
 
 async function choose(wrapper: ReturnType<typeof mountCard>, file: File) {
   const input = wrapper.find('input[type="file"]')
@@ -18,14 +19,17 @@ async function choose(wrapper: ReturnType<typeof mountCard>, file: File) {
 describe('CompanyLogoCard', () => {
   it('affiche l’aperçu du logo choisi et le transmet', async () => {
     const wrapper = mountCard()
+    expect(wrapper.text()).toContain('Solibra')
+    expect(button(wrapper, 'Ajouter un logo')).toBeDefined()
+
     const file = new File(['x'], 'logo.png', { type: 'image/png' })
     await choose(wrapper, file)
 
     expect(wrapper.find('img').attributes('src')).toBe('blob:logo')
-    expect(wrapper.text()).toContain('logo.png')
+    expect(button(wrapper, 'Changer le logo')).toBeDefined()
     expect(wrapper.emitted('change')?.[0]?.[0]).toBe(file)
 
-    await wrapper.findAll('button').find((button) => button.text() === 'Retirer')!.trigger('click')
+    await button(wrapper, 'Retirer')!.trigger('click')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.emitted('change')?.[1]?.[0]).toBeNull()
   })

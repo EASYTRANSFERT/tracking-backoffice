@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
+import { mockRequestClaims } from '@/mocks/mock-tokens'
+
 import type { ClosePeriodRequest, CreatePeriodRequest, PeriodBlockers, PeriodResponse, ReopenPeriodRequest } from '@/types/period'
 
 type Problem = (status: number, code: string, detail: string) => Response
@@ -63,7 +65,7 @@ export function periodHandlers(api: (path: string) => string, problem: Problem) 
     }),
     http.post(api('/periods/:id/close'), async ({ params, request }) => {
       // Le jeton « élevé » n'est délivré que par /auth/step-up.
-      if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) return problem(403, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
+      if (!mockRequestClaims(request)?.stepUp) return problem(403, 'STEP_UP_REQUIRED', 'Une ré-authentification TOTP récente est requise.')
       const period = periods.find((item) => item.id === String(params.id))
       if (!period) return problem(404, 'NOT_FOUND', 'Période introuvable.')
       if (period.state === 'CLOSED' || period.state === 'CLOSING') return problem(409, 'PERIOD_ALREADY_CLOSED', 'La période est déjà clôturée ou en cours de clôture.')

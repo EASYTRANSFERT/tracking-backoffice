@@ -239,6 +239,12 @@ const router = createRouter({
           meta: { title: 'Détail de la période', allowedRoles: ['administrator'] },
         },
         {
+          path: 'paie',
+          name: 'admin-payroll',
+          component: () => import('@/pages/administrator/PayrollPage.vue'),
+          meta: { title: 'Gestion de paie', allowedRoles: ['administrator'] },
+        },
+        {
           path: 'adjustments',
           name: 'admin-adjustments',
           component: () => import('@/pages/administrator/AdjustmentsPage.vue'),

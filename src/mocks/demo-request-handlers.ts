@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
+import { mockRequestClaims } from '@/mocks/mock-tokens'
+
 import type { DemoRequestResponse, DemoRequestStatus, UpdateDemoRequestRequest } from '@/types/demo-request'
 
 type Problem = (status: number, code: string, detail: string) => Response
@@ -81,7 +83,7 @@ export function demoRequestHandlers(api: (path: string) => string, problem: Prob
         else record[key] = value
       }
       const at = new Date().toISOString()
-      const callerId = request.headers.get('Authorization')?.replace('Bearer mock-access-token-', '')
+      const callerId = mockRequestClaims(request)?.sub
       if (Object.keys(changes).length) item.history.push({ at, actorId: callerId, changes })
       item.updatedAt = at
       return HttpResponse.json(item)
