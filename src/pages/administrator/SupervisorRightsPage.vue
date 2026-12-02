@@ -5,7 +5,7 @@ import { storeToRefs } from 'pinia'
 import PageHeader from '@/Components/layout/PageHeader.vue'
 import AppEmptyState from '@/Components/common/AppEmptyState.vue'
 import UserAvatar from '@/Components/users/UserAvatar.vue'
-import { supervisorRights } from '@/config/supervisor-rights'
+import { supervisorRightKeys, supervisorRightModules } from '@/config/supervisor-rights'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { matchesSearch } from '@/utils/search'
 
@@ -29,8 +29,8 @@ const rows = computed(() => [...supervisors.value]
 const rightsOf = (userId: string) => (granted[userId] ??= {})
 const isGranted = (userId: string, key: string) => Boolean(granted[userId]?.[key])
 const toggle = (userId: string, key: string, value: boolean | null) => { rightsOf(userId)[key] = Boolean(value) }
-const allGranted = (userId: string) => supervisorRights.every((right) => isGranted(userId, right.key))
-const toggleAll = (userId: string, value: boolean | null) => supervisorRights.forEach((right) => toggle(userId, right.key, value))
+const allGranted = (userId: string) => supervisorRightKeys.every((key) => isGranted(userId, key))
+const toggleAll = (userId: string, value: boolean | null) => supervisorRightKeys.forEach((key) => toggle(userId, key, value))
 </script>
 
 <template>
@@ -59,13 +59,18 @@ const toggleAll = (userId: string, value: boolean | null) => supervisorRights.fo
         <v-table class="rights-table" density="comfortable">
           <thead>
             <tr>
-              <th class="sticky-col min-w-[240px]">Superviseur</th>
-              <th v-for="right in supervisorRights" :key="right.key" class="min-w-[120px] text-center">
-                <v-tooltip :text="right.description" location="top">
-                  <template #activator="{ props: tip }"><span v-bind="tip" class="cursor-help">{{ right.title }}</span></template>
-                </v-tooltip>
-              </th>
-              <th class="min-w-[90px] text-center">Tous</th>
+              <th rowspan="2" class="sticky-col min-w-[240px]">Superviseur</th>
+              <th v-for="module in supervisorRightModules" :key="module.key" :colspan="module.actions.length" class="module-start text-center !h-10">{{ module.title }}</th>
+              <th rowspan="2" class="module-start min-w-[80px] text-center">Tous</th>
+            </tr>
+            <tr>
+              <template v-for="module in supervisorRightModules" :key="module.key">
+                <th v-for="(action, index) in module.actions" :key="action.key" class="action-head min-w-[88px] text-center !h-9" :class="{ 'module-start': index === 0 }">
+                  <v-tooltip :text="action.description" location="top">
+                    <template #activator="{ props: tip }"><span v-bind="tip" class="cursor-help">{{ action.label }}</span></template>
+                  </v-tooltip>
+                </th>
+              </template>
             </tr>
           </thead>
           <tbody>
@@ -79,10 +84,12 @@ const toggleAll = (userId: string, value: boolean | null) => supervisorRights.fo
                   </div>
                 </div>
               </td>
-              <td v-for="right in supervisorRights" :key="right.key" class="text-center">
-                <v-checkbox-btn class="justify-center" color="primary" :model-value="isGranted(user.id, right.key)" :aria-label="`${right.title} pour ${user.firstName} ${user.lastName}`" @update:model-value="toggle(user.id, right.key, $event)" />
-              </td>
-              <td class="text-center">
+              <template v-for="module in supervisorRightModules" :key="module.key">
+                <td v-for="(action, index) in module.actions" :key="action.key" class="text-center" :class="{ 'module-start': index === 0 }">
+                  <v-checkbox-btn class="justify-center" color="primary" :model-value="isGranted(user.id, `${module.key}.${action.key}`)" :aria-label="`${action.description} — ${user.firstName} ${user.lastName}`" @update:model-value="toggle(user.id, `${module.key}.${action.key}`, $event)" />
+                </td>
+              </template>
+              <td class="module-start text-center">
                 <v-checkbox-btn class="justify-center" color="primary" :model-value="allGranted(user.id)" :aria-label="`Tous les droits pour ${user.firstName} ${user.lastName}`" @update:model-value="toggleAll(user.id, $event)" />
               </td>
             </tr>
@@ -103,5 +110,16 @@ const toggleAll = (userId: string, value: boolean | null) => supervisorRights.fo
   left: 0;
   z-index: 1;
   background: rgb(var(--v-theme-surface));
+}
+
+/* Un filet discret sépare les modules ; les actions d'un même module restent groupées. */
+.rights-table .module-start {
+  border-left: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+}
+
+.rights-table .action-head {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgb(var(--v-theme-secondary));
 }
 </style>
