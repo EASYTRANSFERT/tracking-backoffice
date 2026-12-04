@@ -3,27 +3,34 @@ import { fullName } from '@/utils/people'
 import { computed, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { isAxiosError } from 'axios'
+import { useRoute, useRouter } from 'vue-router'
 import AppEmptyState from '@/Components/common/AppEmptyState.vue'
 import WeekNavigator from '@/Components/sites/WeekNavigator.vue'
 import SiteShiftDialog from '@/Components/sites/SiteShiftDialog.vue'
-import { formatTime, toDayKey, weekDays, weekRange } from '@/Components/sites/site-schedule'
+import AssignmentDetailsDialog from '@/Components/sites/AssignmentDetailsDialog.vue'
+import AssignmentReassignDialog from '@/Components/sites/AssignmentReassignDialog.vue'
+import { formatTime, startOfWeek, toDayKey, weekDays, weekRange } from '@/Components/sites/site-schedule'
 import { getApiErrorMessage } from '@/utils/api-error'
 import { dayInPeriods } from '@/utils/period-format'
+import { useAdministratorStore } from '@/stores/administrator.store'
 import { useAssignmentStore } from '@/stores/assignment.store'
 import { useExportStore } from '@/stores/export.store'
 import { usePeriodStore } from '@/stores/period.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import type { Site, Team } from '@/types/administrator'
-import type { AssignmentResponse, AssignmentSlot } from '@/types/assignment'
+import type { AssignmentResponse, AssignmentSlot, ReassignAssignmentRequest } from '@/types/assignment'
 import type { ExportFormat } from '@/types/export'
 
 const props = defineProps<{ site: Site; team?: Team }>()
 
 const store = useAssignmentStore()
+const administratorStore = useAdministratorStore()
+const route = useRoute()
+const router = useRouter()
 const feedback = useUiFeedbackStore()
 const exportStore = useExportStore()
 const periodStore = usePeriodStore()
-const { members, weekStart, byMemberAndDay, isLoading, isSaving } = storeToRefs(store)
+const { members, teamSites, weekStart, byMemberAndDay, isLoading, isSaving } = storeToRefs(store)
 const days = computed(() => weekDays(weekStart.value))
 const canPlan = computed(() => Boolean(props.site.teamId) && props.site.status !== 'inactive' && members.value.length > 0)
 const loadError = ref<string | null>(null)
@@ -39,22 +46,94 @@ const presetUserIds = ref<string[]>([])
 const presetDays = ref<string[]>([])
 const dialogError = ref<string | null>(null)
 
+// Détail d'un créneau (point d'entrée de Modifier, Réaffecter et Annuler) et fenêtre de réaffectation.
+const selected = ref<AssignmentResponse | null>(null)
+const detailsOpen = ref(false)
+const detailsError = ref<string | null>(null)
+const reassignOpen = ref(false)
+const reassignError = ref<string | null>(null)
+const memberNameOf = (userId?: string) => {
+  const user = members.value.find((item) => item.id === userId) ?? administratorStore.findUser(userId)
+  return user ? fullName(user) : undefined
+}
+const teamName = (teamId?: string) => (teamId ? administratorStore.getTeamById(teamId)?.name : undefined) ?? (teamId === props.team?.id ? props.team?.name : undefined) ?? teamId ?? 'une autre équipe'
+
+// Agents détachés d'une autre équipe vers ce site : ils ont des créneaux ici sans être membres de l'équipe.
+const detachedUserIds = computed(() => {
+  const memberIds = new Set(members.value.map((member) => member.id))
+  return Object.keys(byMemberAndDay.value).filter((userId) => !memberIds.has(userId))
+})
+watch(detachedUserIds, (ids) => { administratorStore.ensureUsers(ids).catch(() => undefined) }, { immediate: true })
+const detachedFromOf = (userId: string) =>
+  Object.values(byMemberAndDay.value[userId] ?? {}).flat().find((shift) => shift.detachedFromTeamId)?.detachedFromTeamId
+/** Lignes du planning : l'équipe, puis les agents détachés vers ce site. */
+const rows = computed(() => [
+  ...members.value.map((user) => ({ id: user.id, name: fullName(user), detail: user.role === 'teamLeader' ? 'Chef d’équipe' : user.employeeNumber, detached: false })),
+  ...detachedUserIds.value.map((userId) => {
+    const user = administratorStore.findUser(userId)
+    return { id: userId, name: user ? fullName(user) : userId, detail: `Détaché de ${teamName(detachedFromOf(userId))}`, detached: true }
+  }),
+])
+const siteName = (siteId: string) =>
+  teamSites.value.find((site) => site.id === siteId)?.name ?? administratorStore.getSiteById(siteId)?.name ?? (siteId === props.site.id ? props.site.name : siteId)
+const isReassignedAway = (shift: AssignmentResponse) => shift.status === 'CANCELLED'
+
 const shiftsOf = (userId: string, day: string) => byMemberAndDay.value[userId]?.[day] ?? []
 const endsNextDay = (shift: AssignmentResponse) => toDayKey(new Date(shift.endAt)) !== toDayKey(new Date(shift.startAt))
 const totalHours = (userId: string) => {
-  const minutes = Object.values(byMemberAndDay.value[userId] ?? {}).flat().reduce((sum, shift) => sum + shift.durationMin, 0)
+  const minutes = Object.values(byMemberAndDay.value[userId] ?? {}).flat()
+    .filter((shift) => shift.status === 'PLANNED')
+    .reduce((sum, shift) => sum + shift.durationMin, 0)
   return minutes ? `${Math.round((minutes / 60) * 10) / 10} h` : '—'
 }
 
 async function load() {
   loadError.value = null
+  detailsOpen.value = reassignOpen.value = dialogOpen.value = false
   if (!props.site.teamId) { members.value = []; return }
   try {
     periodStore.loadTeamPeriods(props.site.teamId).catch(() => undefined)
-    await Promise.all([store.loadTeamMembers(props.site.teamId), store.loadWeek(props.site.id, weekStart.value)])
+    await Promise.all([
+      store.loadTeamMembers(props.site.teamId),
+      store.loadWeek(props.site.id, weekStart.value),
+      // Destinations d'une réaffectation : sans elles, la fenêtre l'indique, le planning reste utilisable.
+      store.loadTeamSites(props.site.teamId).catch(() => undefined),
+    ])
   } catch (error) {
     loadError.value = getApiErrorMessage(error, 'Impossible de charger le planning du site.')
+    return
   }
+  await openFromRoute()
+}
+
+/** Lien « Réaffecté depuis / vers » : ?assignment=<id> ouvre le détail du créneau, dans sa semaine. */
+async function openFromRoute() {
+  const id = typeof route.query.assignment === 'string' ? route.query.assignment : undefined
+  if (!id) return
+  try {
+    const assignment = await store.findAssignment(id)
+    if (assignment.siteId !== props.site.id) return
+    const week = startOfWeek(new Date(assignment.startAt))
+    if (week !== weekStart.value) await store.loadWeek(props.site.id, week)
+    openDetails(store.assignments.find((item) => item.id === id) ?? assignment)
+  } catch (error) {
+    feedback.error(getApiErrorMessage(error, 'Impossible d’afficher ce créneau.'))
+  }
+}
+
+function openDetails(shift: AssignmentResponse) {
+  selected.value = shift
+  detailsError.value = null
+  detailsOpen.value = true
+}
+
+// Le détail fermé par l'utilisateur, le lien n'a plus lieu d'être dans l'adresse.
+// (Pas sur une fermeture programmée : elle peut accompagner une navigation vers un autre site.)
+function onDetailsToggle(isOpen: boolean) {
+  if (isOpen || !route.query.assignment) return
+  const query = { ...route.query }
+  delete query.assignment
+  router.replace({ query })
 }
 
 async function goToWeek(nextWeekStart: string) {
@@ -74,7 +153,30 @@ function openEdit(shift: AssignmentResponse) {
   if (props.site.status === 'inactive') return
   editing.value = shift
   dialogError.value = null
+  detailsOpen.value = false
   dialogOpen.value = true
+}
+
+function openReassign() {
+  if (!selected.value || props.site.status === 'inactive') return
+  // Sites de toutes les équipes, pour « Détacher vers une autre équipe ».
+  administratorStore.loadSites().catch(() => undefined)
+  reassignError.value = null
+  reassignOpen.value = true
+}
+
+async function reassign(payload: ReassignAssignmentRequest) {
+  if (!selected.value) return
+  reassignError.value = null
+  try {
+    const { previous, next } = await store.reassign(selected.value.id, payload)
+    feedback.success(`Créneau réaffecté à ${siteName(next.siteId)}.`)
+    reassignOpen.value = false
+    // Le détail de l'ancien créneau montre aussitôt le lien vers le nouveau.
+    selected.value = previous
+  } catch (error) {
+    reassignError.value = describeError(error, 'Impossible de réaffecter ce créneau.')
+  }
 }
 
 // L'API situe l'erreur sur l'agent en cause : on le nomme dans le message.
@@ -108,8 +210,8 @@ async function reschedule(slot: AssignmentSlot) {
   }
 }
 
-async function cancelShift() {
-  if (!editing.value) return
+async function cancelShift(shift = editing.value, showError = (message: string) => { dialogError.value = message }) {
+  if (!shift) return
   const confirmed = await feedback.askConfirmation({
     title: 'Annuler ce créneau ?',
     message: 'L’agent ne sera plus attendu sur ce site à cet horaire. Le créneau reste dans l’historique.',
@@ -117,11 +219,12 @@ async function cancelShift() {
   })
   if (!confirmed) return
   try {
-    await store.cancel(editing.value.id)
+    await store.cancel(shift.id)
     feedback.success('Créneau annulé.')
     dialogOpen.value = false
+    detailsOpen.value = false
   } catch (error) {
-    dialogError.value = describeError(error, 'Impossible d’annuler ce créneau.')
+    showError(describeError(error, 'Impossible d’annuler ce créneau.'))
   }
 }
 
@@ -136,6 +239,7 @@ async function exportWeek(format: ExportFormat) {
 }
 
 watch(() => [props.site.id, props.site.teamId], load, { immediate: true })
+watch(() => route.query.assignment, openFromRoute)
 </script>
 
 <template>
@@ -190,10 +294,13 @@ watch(() => [props.site.id, props.site.teamId], load, { immediate: true })
           </tr>
         </thead>
         <tbody class="[&>tr:last-child>td]:border-b-0">
-          <tr v-for="member in members" :key="member.id">
+          <tr v-for="member in rows" :key="member.id">
             <td class="border-b border-r border-[#eceef2] px-4 py-3">
-              <p class="truncate font-semibold text-[#252830]">{{ member.firstName }} {{ member.lastName }}</p>
-              <p class="mt-0.5 truncate text-xs text-[#848484]">{{ member.role === 'teamLeader' ? 'Chef d’équipe' : member.employeeNumber }} · {{ totalHours(member.id) }}</p>
+              <p class="truncate font-semibold text-[#252830]">{{ member.name }}</p>
+              <p class="mt-0.5 truncate text-xs" :class="member.detached ? 'text-[#34406A]' : 'text-[#848484]'">
+                <v-icon v-if="member.detached" icon="mdi-account-arrow-right-outline" size="13" />
+                {{ member.detail }} · {{ totalHours(member.id) }}
+              </p>
             </td>
             <td
               v-for="day in days"
@@ -207,18 +314,19 @@ watch(() => [props.site.id, props.site.teamId], load, { immediate: true })
                   :key="shift.id"
                   type="button"
                   class="flex h-7 w-full items-center justify-center gap-1 rounded-md border-l-[3px] text-xs font-semibold transition"
-                  :class="endsNextDay(shift) ? 'border-[#4B5A86] bg-[#EEF0F7] text-[#34406A] hover:bg-[#E2E6F2]' : 'border-[#D80F16] bg-[#FDE9EA] text-[#B00C12] hover:bg-[#F9D7D9]'"
-                  :title="`Corriger le créneau de ${fullName(member)}`"
-                  @click="openEdit(shift)"
+                  :class="isReassignedAway(shift) ? 'border-[#b8bcc6] bg-[#f3f4f6] text-[#848484] line-through hover:bg-[#eceef2]' : endsNextDay(shift) ? 'border-[#4B5A86] bg-[#EEF0F7] text-[#34406A] hover:bg-[#E2E6F2]' : 'border-[#D80F16] bg-[#FDE9EA] text-[#B00C12] hover:bg-[#F9D7D9]'"
+                  :title="isReassignedAway(shift) ? `Créneau de ${member.name} réaffecté à un autre site` : `Créneau de ${member.name}`"
+                  @click="openDetails(shift)"
                 >
-                  <v-icon v-if="endsNextDay(shift)" icon="mdi-weather-night" size="13" />
+                  <v-icon v-if="shift.reassignedToId || shift.reassignedFromId" icon="mdi-swap-horizontal" size="13" />
+                  <v-icon v-else-if="endsNextDay(shift)" icon="mdi-weather-night" size="13" />
                   {{ formatTime(shift.startAt) }} – {{ formatTime(shift.endAt) }}
                 </button>
                 <button
-                  v-if="canPlan && isDayAllowed(day.key)"
+                  v-if="canPlan && !member.detached && isDayAllowed(day.key)"
                   type="button"
                   class="flex min-h-7 w-full flex-1 items-center justify-center rounded-md border border-dashed border-transparent text-[#b8bcc6] opacity-0 transition hover:border-[#e3a7aa] hover:text-[#D80F16] focus:opacity-100 group-hover:opacity-100"
-                  :aria-label="`Planifier ${fullName(member)} le ${day.weekday} ${day.date}`"
+                  :aria-label="`Planifier ${member.name} le ${day.weekday} ${day.date}`"
                   @click="openPlan([member.id], [day.key])"
                 >
                   <v-icon icon="mdi-plus" size="16" />
@@ -255,7 +363,32 @@ watch(() => [props.site.id, props.site.teamId], load, { immediate: true })
       :error-message="dialogError"
       @plan="plan"
       @reschedule="reschedule"
-      @cancel-shift="cancelShift"
+      @cancel-shift="cancelShift()"
+    />
+    <AssignmentDetailsDialog
+      v-model="detailsOpen"
+      @update:model-value="onDetailsToggle"
+      :assignment="selected"
+      :member-name="memberNameOf(selected?.userId)"
+      :site-name="siteName"
+      :team-name="teamName"
+      :readonly="site.status === 'inactive'"
+      :loading="isSaving"
+      :error-message="detailsError"
+      @edit="selected && openEdit(selected)"
+      @reassign="openReassign"
+      @cancel-shift="cancelShift(selected, (message) => { detailsError = message })"
+    />
+    <AssignmentReassignDialog
+      v-model="reassignOpen"
+      :assignment="selected"
+      :member-name="memberNameOf(selected?.userId)"
+      :sites="teamSites"
+      :all-sites="administratorStore.sites"
+      :team-name="teamName"
+      :loading="isSaving"
+      :error-message="reassignError"
+      @submit="reassign"
     />
   </v-card>
 </template>

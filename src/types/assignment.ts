@@ -17,6 +17,16 @@ export interface AssignmentResponse {
   durationMin: number
   recurrenceId?: string
   status: ApiAssignmentStatus
+  /** Créneau d'origine, quand celui-ci est né d'une réaffectation. */
+  reassignedFromId?: string
+  /** Créneau qui prend le relais sur un autre site, quand celui-ci a été réaffecté. */
+  reassignedToId?: string
+  /** Motif saisi à la réaffectation. */
+  reassignmentReason?: string
+  /** Prise d'effet de la réaffectation, ISO 8601. */
+  reassignedAt?: string
+  /** Équipe d'origine de l'agent, quand le créneau a été détaché vers le site d'une autre équipe. */
+  detachedFromTeamId?: string
   createdAt: string
   updatedAt: string
 }
@@ -33,6 +43,27 @@ export interface UpdateAssignmentRequest {
   startAt?: string
   endAt?: string
   siteId?: string
+}
+
+/**
+ * POST /assignments/:id/reassign : confie la suite du créneau à un autre site de la même équipe.
+ * (PATCH /assignments/:id ne sert qu'à corriger une erreur de saisie.)
+ */
+export interface ReassignAssignmentRequest {
+  siteId: string
+  /** 3 à 300 caractères. */
+  reason: string
+  /** Par défaut : maintenant si le créneau a commencé, sinon son début. */
+  effectiveAt?: string
+  /** Vrai pour confier le créneau au site d'une autre équipe (détachement) ; sinon, le site doit être de l'équipe du créneau. */
+  detach?: boolean
+}
+
+export interface ReassignAssignmentResponse {
+  /** L'ancien créneau : annulé, ou raccourci à la prise d'effet s'il avait commencé. */
+  previous: AssignmentResponse
+  /** Le nouveau créneau, sur le site choisi. */
+  next: AssignmentResponse
 }
 
 export interface AssignmentListQuery {

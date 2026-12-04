@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
   description?: string
   showActions?: boolean
   rowClickable?: boolean
+  /** Nom de la zone d'une mission : la colonne « Zone » n'apparaît que si cette fonction est fournie. */
+  zoneName?: (mission: Mission) => string
 }>(), {
   loading: false,
   pageSize: 6,
@@ -37,7 +39,7 @@ const statusItems = [{ title: 'Tous les statuts', value: 'all' }, { title: 'Plan
 const filtered = computed(() => {
   return [...props.missions].filter((mission) => {
     const startDate = mission.startAt?.slice(0, 10) ?? ''
-    return matchesSearch(search.value, mission.code, mission.title)
+    return matchesSearch(search.value, mission.code, mission.title, props.zoneName?.(mission))
       && (status.value === 'all' || mission.status === status.value)
       && (!dateFrom.value || Boolean(startDate && startDate >= dateFrom.value))
       && (!dateTo.value || Boolean(startDate && startDate <= dateTo.value))
@@ -51,6 +53,7 @@ const date = 'whitespace-nowrap text-sm text-[#535865]'
 const columns = computed<AppDataTableColumn[]>(() => [
   { key: 'code', title: 'Code', cellClass: 'text-sm font-medium text-[#535865]' },
   { key: 'mission', title: 'Mission' },
+  { key: 'zone', title: 'Zone', cellClass: 'text-sm text-[#535865]', show: Boolean(props.zoneName) },
   { key: 'startAt', title: 'Début prévu', cellClass: date },
   { key: 'endAt', title: 'Fin prévue', cellClass: date },
   { key: 'status', title: 'Statut' },
@@ -94,6 +97,7 @@ const columns = computed<AppDataTableColumn[]>(() => [
         </div>
       </div>
     </template>
+    <template #cell-zone="{ item: mission }">{{ zoneName?.(mission) }}</template>
     <template #cell-startAt="{ item: mission }">{{ formatDate(mission.startAt) }}</template>
     <template #cell-endAt="{ item: mission }">{{ formatDate(mission.endAt) }}</template>
     <template #cell-status="{ item: mission }"><AppStatusChip :status="mission.status" /></template>

@@ -17,6 +17,7 @@ import { assignableRoleOptions, roleLabels, userRoleErrorMessage } from '@/utils
 import { useDeviceStore } from '@/stores/device.store'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import type { EnterpriseUserRole } from '@/types/administrator'
 import type { DeviceResponse } from '@/types/device'
 const route = useRoute(); const store = useAdministratorStore(); const feedback = useUiFeedbackStore(); const user = computed(() => store.findUser(route.params.userId as string)); const team = computed(() => store.findTeam(user.value?.teamId)); const canReactivate = computed(() => store.canReactivateUsers)
 const router = useRouter(); const deviceStore = useDeviceStore(); const revocation = useDeviceRevocation(); const userId = computed(() => route.params.userId as string); const devices = computed(() => deviceStore.devicesByUser[userId.value] ?? [])
@@ -36,7 +37,7 @@ async function replaceDevice(reason: string | undefined, code: string) {
 }
 // Le rôle se change seul (PUT /users/{id}/roles), avec un code TOTP ; l'administrateur n'est ni attribuable ni modifiable ici.
 const canChangeRole = computed(() => Boolean(user.value) && user.value!.role !== 'administrator' && user.value!.status !== 'disabled')
-const selectedRole = ref<'supervisor' | 'teamLeader' | 'agent'>()
+const selectedRole = ref<Exclude<EnterpriseUserRole, 'administrator'>>()
 const roleChanged = computed(() => Boolean(selectedRole.value) && selectedRole.value !== user.value?.role)
 watch(() => user.value?.role, (role) => { selectedRole.value = role === 'administrator' ? undefined : role }, { immediate: true })
 const roleDialog = ref(false); const roleSaving = ref(false); const roleError = ref<string | null>(null)

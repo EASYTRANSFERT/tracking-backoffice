@@ -11,7 +11,11 @@ const props = withDefaults(defineProps<{
   memberCounts?: Record<string, number>
   pageSize?: number
   readonly?: boolean
+  title?: string
+  subtitle?: string
 }>(), {
+  title: 'Équipes de l’entreprise',
+  subtitle: 'Une équipe regroupe un chef et les agents affectés.',
   pageSize: 8,
   readonly: false,
 })
@@ -44,8 +48,8 @@ const members = (id: string) => props.memberCounts?.[id]
     :page-size="pageSize"
     :search-text="(team) => [team.name]"
     search-placeholder="Rechercher une équipe"
-    title="Équipes de l’entreprise"
-    subtitle="Une équipe regroupe un chef et les agents affectés."
+    :title="title"
+    :subtitle="subtitle"
     label="équipes"
     clickable
     empty-icon="mdi-account-group-outline"

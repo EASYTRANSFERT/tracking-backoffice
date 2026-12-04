@@ -1,0 +1,112 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+
+import { userService } from '@/Services/user.service'
+import { zoneService } from '@/Services/zone.service'
+import { mapUser } from '@/stores/mappers'
+import { listAllPages } from '@/utils/pagination'
+import { byName } from '@/utils/people'
+import type { EnterpriseUser } from '@/types/administrator'
+import type { UpdateZoneRequest, ZoneResponse } from '@/types/zone'
+
+/** Saisie du formulaire de zone. */
+export interface ZoneInput {
+  name: string
+  description: string
+  generalSupervisorUserIds: string[]
+}
+
+const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
+
+/**
+ * Zones de missions. L'administrateur les gère toutes ; le superviseur général ne lit que les siennes
+ * (l'API borne GET /zones à son périmètre).
+ */
+export const useZoneStore = defineStore('zone', () => {
+  const zones = ref<ZoneResponse[]>([])
+  const isLoading = ref(false)
+  const isSaving = ref(false)
+  const hasLoaded = ref(false)
+  /** Comptes actifs portant le rôle GENERAL_SUPERVISOR, proposés dans le formulaire de zone. */
+  const generalSupervisors = ref<EnterpriseUser[]>([])
+  const isSupervisorsLoading = ref(false)
+  const hasLoadedSupervisors = ref(false)
+
+  /** Seules les zones actives se proposent pour une mission. */
+  const activeZones = computed(() => zones.value.filter((zone) => zone.status === 'ACTIVE'))
+  const findZone = (id?: string | null) => (id ? zones.value.find((zone) => zone.id === id) : undefined)
+
+  async function loadZones(force = false) {
+    if (hasLoaded.value && !force) return
+    isLoading.value = true
+    try {
+      const loaded = await listAllPages((query) => zoneService.list(query))
+      zones.value = loaded.sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      hasLoaded.value = true
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function loadGeneralSupervisors(force = false) {
+    if (hasLoadedSupervisors.value && !force) return
+    isSupervisorsLoading.value = true
+    try {
+      const users = await listAllPages((query) => userService.list({ ...query, role: 'GENERAL_SUPERVISOR', status: 'ACTIVE' }))
+      generalSupervisors.value = users.map(mapUser).sort(byName)
+      hasLoadedSupervisors.value = true
+    } finally {
+      isSupervisorsLoading.value = false
+    }
+  }
+
+  async function saving<T>(task: () => Promise<T>) {
+    isSaving.value = true
+    try { return await task() }
+    finally { isSaving.value = false }
+  }
+
+  function replace(zone: ZoneResponse) {
+    const index = zones.value.findIndex((item) => item.id === zone.id)
+    if (index >= 0) zones.value[index] = zone
+    else zones.value = [...zones.value, zone].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    return zone
+  }
+
+  const createZone = (input: ZoneInput) => saving(async () => replace(await zoneService.create({
+    name: input.name.trim(),
+    description: input.description.trim() || undefined,
+    generalSupervisorUserIds: input.generalSupervisorUserIds,
+  })))
+
+  /** PATCH des seuls champs modifiés, puis PUT de la liste des superviseurs si elle a changé. */
+  const updateZone = (id: string, input: ZoneInput) => saving(async () => {
+    const current = findZone(id)
+    if (!current) throw new Error('Zone introuvable.')
+    const payload: UpdateZoneRequest = {}
+    const name = input.name.trim()
+    const description = input.description.trim() || null
+    if (name !== current.name) payload.name = name
+    if (description !== (current.description || null)) payload.description = description
+    let updated = current
+    if (Object.keys(payload).length) updated = replace(await zoneService.update(id, payload))
+    if (!sameIds(input.generalSupervisorUserIds, current.generalSupervisorUserIds)) {
+      updated = replace(await zoneService.setGeneralSupervisors(id, { userIds: input.generalSupervisorUserIds }))
+    }
+    return updated
+  })
+
+  const archiveZone = (id: string) => saving(async () => replace(await zoneService.archive(id)))
+
+  function resetData() {
+    zones.value = []
+    generalSupervisors.value = []
+    hasLoaded.value = false
+    hasLoadedSupervisors.value = false
+  }
+
+  return {
+    zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading,
+    findZone, loadZones, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
+  }
+})

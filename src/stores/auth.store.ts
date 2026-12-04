@@ -17,6 +17,7 @@ import { usePeriodStore } from '@/stores/period.store'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
 
 import type {
   LoginRequest,
@@ -374,6 +375,7 @@ export const useAuthStore = defineStore('auth', () => {
     useAuditStore().resetData()
     useDemoRequestStore().resetData()
     usePeriodStore().resetData()
+    useZoneStore().resetData()
   }
 
   function resetAuthentication() {

@@ -24,6 +24,7 @@ const profile = computed(() => {
     operator: 'settings',
     administrator: 'admin-settings',
     supervisor: 'supervisor-settings',
+    generalSupervisor: 'general-supervisor-settings',
   } as const
 
   return {

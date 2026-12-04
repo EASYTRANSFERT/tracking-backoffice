@@ -43,14 +43,14 @@ export function mapSite(site: SiteResponse, previous?: Site): Site {
   }
 }
 export const roleToApi: Record<EnterpriseUser['role'], ApiUserRole> = {
-  administrator: 'ADMIN', supervisor: 'SUPERVISOR', teamLeader: 'TEAM_LEAD', agent: 'AGENT',
+  administrator: 'ADMIN', supervisor: 'SUPERVISOR', generalSupervisor: 'GENERAL_SUPERVISOR', teamLeader: 'TEAM_LEAD', agent: 'AGENT',
 }
 /** Rôles API d'un rôle d'interface : un chef d'équipe porte aussi AGENT (il pointe comme un agent). */
 export const rolesToApi = (role: EnterpriseUser['role']): ApiUserRole[] => role === 'teamLeader' ? ['AGENT', 'TEAM_LEAD'] : [roleToApi[role]]
 /** Champ `role` de la création / modification : la liste AGENT + TEAM_LEAD pour un chef d'équipe, un seul rôle sinon. */
 // Du plus élevé au plus bas : un compte peut porter plusieurs rôles (ex. ['AGENT', 'TEAM_LEAD']), on affiche le plus élevé.
 const roleFromApi: [ApiUserRole, EnterpriseUser['role']][] = [
-  ['ADMIN', 'administrator'], ['SUPERVISOR', 'supervisor'], ['TEAM_LEAD', 'teamLeader'], ['AGENT', 'agent'],
+  ['ADMIN', 'administrator'], ['GENERAL_SUPERVISOR', 'generalSupervisor'], ['SUPERVISOR', 'supervisor'], ['TEAM_LEAD', 'teamLeader'], ['AGENT', 'agent'],
 ]
 
 export function mapUser(user: UserResponse): EnterpriseUser {
@@ -97,6 +97,7 @@ export function mapMission(mission: MissionResponse): Mission {
     endAt: mission.endAt,
     status: missionStatusFromApi[mission.status],
     supervisorUserId: mission.supervisorUserId ?? undefined,
+    zoneId: mission.zoneId ?? undefined,
     openedAt: mission.openedAt,
     closedAt: mission.closedAt,
     createdAt: mission.createdAt,

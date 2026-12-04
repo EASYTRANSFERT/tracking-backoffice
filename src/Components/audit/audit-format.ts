@@ -59,6 +59,7 @@ export function auditTargetRoute(target: string, role: UserRole | null): RouteLo
       case 'mission': return { name: 'admin-mission-details', params: { missionId: id } }
     }
   }
+  if (role === 'generalSupervisor' && type === 'mission') return { name: 'general-supervisor-mission-details', params: { missionId: id } }
   if (role === 'operator') {
     switch (type) {
       case 'tenant': return { name: 'company-details', params: { companyId: id } }

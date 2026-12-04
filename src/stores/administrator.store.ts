@@ -440,6 +440,7 @@ export const useAdministratorStore = defineStore('administrator', () => {
       description: input.notes?.trim() || undefined,
       startAt: toIso(input.startAt),
       endAt: toIso(input.endAt),
+      zoneId: input.zoneId || undefined,
     }
     const response = mapMission(await missionService.create(payload))
     const created = { ...response, supervisorUserId: response.supervisorUserId ?? input.supervisorUserId }
@@ -459,6 +460,7 @@ export const useAdministratorStore = defineStore('administrator', () => {
     if (description !== (current.notes || undefined)) payload.description = description
     if (startAt !== current.startAt) payload.startAt = startAt
     if (endAt !== current.endAt) payload.endAt = endAt
+    if ((input.zoneId || undefined) !== current.zoneId) payload.zoneId = input.zoneId || null
     let updated = current
     if (Object.keys(payload).length) updated = mapMission(await missionService.update(id, payload))
     if (input.supervisorUserId && input.supervisorUserId !== current.supervisorUserId) {

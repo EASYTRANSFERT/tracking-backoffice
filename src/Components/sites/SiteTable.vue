@@ -6,7 +6,8 @@ import AppDataTable, { type AppDataTableColumn } from '@/Components/common/AppDa
 import SitesMap from '@/Components/sites/SitesMap.vue'
 import type { Site, SiteStatus } from '@/types/administrator'
 
-const props = withDefaults(defineProps<{ sites: Site[]; supervisorName: (site: Site) => string; pageSize?: number }>(), { pageSize: 6 })
+/** readonly : consultation seule (superviseur général) ; ni QR code, ni modification, ni archivage. */
+const props = withDefaults(defineProps<{ sites: Site[]; supervisorName: (site: Site) => string; pageSize?: number; readonly?: boolean }>(), { pageSize: 6, readonly: false })
 const emit = defineEmits<{ view: [site: Site]; edit: [site: Site]; changeStatus: [site: Site] }>()
 const search = ref('')
 const status = ref<SiteStatus | 'all'>('all')
@@ -15,14 +16,14 @@ const statusItems = [{ title: 'Tous les statuts', value: 'all' }, { title: 'À c
 const filtered = computed(() => props.sites.filter((site) => matchesSearch(search.value, site.name, site.address, site.city) && (status.value === 'all' || site.status === status.value)))
 
 const cell = 'text-sm text-[#535865]'
-const columns: AppDataTableColumn[] = [
+const columns = computed<AppDataTableColumn[]>(() => [
   { key: 'site', title: 'Site' },
   { key: 'supervisor', title: 'Superviseur', cellClass: cell },
   { key: 'radius', title: 'Zone autorisée', cellClass: cell },
-  { key: 'qr', title: 'QR code' },
+  { key: 'qr', title: 'QR code', show: !props.readonly },
   { key: 'status', title: 'Statut' },
-  { key: 'actions', title: 'Actions', class: 'w-16', srOnly: true },
-]
+  { key: 'actions', title: 'Actions', class: 'w-16', srOnly: true, show: !props.readonly },
+])
 </script>
 
 <template>
@@ -32,14 +33,14 @@ const columns: AppDataTableColumn[] = [
     :page-size="pageSize"
     :reset-on="[search, status]"
     title="Sites opérationnels"
-    subtitle="Configurez la géolocalisation et les QR codes des sites."
+    :subtitle="readonly ? 'Sites des missions de vos zones. Cliquez sur un site pour voir son planning.' : 'Configurez la géolocalisation et les QR codes des sites.'"
     label="sites"
     header-class="lg:flex-row lg:items-center"
     table-class="min-w-[800px]"
     clickable
     empty-icon="mdi-map-marker-off-outline"
     empty-title="Aucun site trouvé"
-    empty-description="Créez un site ou modifiez vos filtres."
+    :empty-description="readonly ? 'Aucun site ne correspond à ces filtres.' : 'Créez un site ou modifiez vos filtres.'"
     @click:row="emit('view', $event)"
   >
     <template #filters>

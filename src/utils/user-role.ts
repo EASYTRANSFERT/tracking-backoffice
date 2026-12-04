@@ -1,10 +1,10 @@
 import { apiCodeMessage } from '@/utils/api-error'
 import type { EnterpriseUserRole } from '@/types/administrator'
 
-export const roleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', teamLeader: 'Chef d’équipe', agent: 'Agent' }
+export const roleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', generalSupervisor: 'Superviseur général', teamLeader: 'Chef d’équipe', agent: 'Agent' }
 
 /** Rôles attribuables depuis PUT /users/{id}/roles : l'administrateur n'en fait pas partie. */
-export const assignableRoleOptions = (['supervisor', 'teamLeader', 'agent'] as const).map((value) => ({ title: roleLabels[value], value }))
+export const assignableRoleOptions = (['supervisor', 'generalSupervisor', 'teamLeader', 'agent'] as const).map((value) => ({ title: roleLabels[value], value }))
 
 const errorMessages: Record<string, string> = {
   STEP_UP_REQUIRED: 'Code TOTP refusé ou expiré : saisissez un code récent.',

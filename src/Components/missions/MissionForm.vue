@@ -9,13 +9,15 @@ import { isFormValid, useStepper, type StepItem } from '@/composables/useStepper
 import { formatLongDateTime } from '@/utils/date-format'
 import { fullName, nameOr } from '@/utils/people'
 import type { EnterpriseUser, Mission, MissionInput, Site } from '@/types/administrator'
+import type { ZoneResponse } from '@/types/zone'
 
 /**
  * supervisors : comptes actifs portant le rôle Superviseur.
  * sites : sites déjà rattachés à la mission, pour le récapitulatif.
  * initialStep : étape affichée à l'ouverture (« sites » au retour de la création d'un site).
+ * zones : zones de l'entreprise ; seules les actives se proposent.
  */
-const props = defineProps<{ mission?: Mission; supervisors: EnterpriseUser[]; sites: Site[]; loading?: boolean; supervisorsLoading?: boolean; initialStep?: string }>()
+const props = defineProps<{ mission?: Mission; supervisors: EnterpriseUser[]; sites: Site[]; zones?: ZoneResponse[]; loading?: boolean; supervisorsLoading?: boolean; zonesLoading?: boolean; initialStep?: string }>()
 const emit = defineEmits<{
   submit: [payload: MissionInput]
   cancel: []
@@ -39,7 +41,13 @@ const data = reactive<MissionInput>({
   endAt: props.mission?.endAt?.slice(0, 16) ?? '',
   notes: props.mission?.notes ?? '',
   supervisorUserId: props.mission?.supervisorUserId ?? '',
+  zoneId: props.mission?.zoneId ?? null,
 })
+// Zones actives uniquement ; la zone actuelle d'une mission, si elle a été archivée depuis, reste affichée sans pouvoir être choisie à nouveau.
+const zoneItems = computed(() => (props.zones ?? [])
+  .filter((zone) => zone.status === 'ACTIVE' || zone.id === props.mission?.zoneId)
+  .map((zone) => ({ title: zone.status === 'ACTIVE' ? zone.name : `${zone.name} (archivée)`, value: zone.id, props: { disabled: zone.status !== 'ACTIVE' } })))
+const activeZone = (value: string | null) => !value || (props.zones ?? []).some((zone) => zone.id === value && zone.status === 'ACTIVE') || value === props.mission?.zoneId || 'Cette zone est archivée'
 const required = (value: string) => Boolean(value?.trim()) || 'Ce champ est obligatoire'
 // Obligatoire à la création ; en modification, un champ vide laisse le superviseur inchangé.
 const supervisorRule = (value: string) => Boolean(props.mission) || Boolean(value) || 'Ce champ est obligatoire'
@@ -61,6 +69,7 @@ const summary = computed(() => [
   { label: 'Intitulé', value: data.title, wide: true },
   { label: 'Début prévisionnel', value: formatLongDateTime(data.startAt) },
   { label: 'Fin prévisionnelle', value: formatLongDateTime(data.endAt) },
+  { label: 'Zone', value: props.zones?.find((zone) => zone.id === data.zoneId)?.name ?? 'Aucune zone' },
   { label: 'Superviseur', value: nameOr(props.supervisors.find((user) => user.id === data.supervisorUserId), 'Non renseigné') },
   { label: 'Sites', value: props.sites.map((site) => site.name).join('\n') || 'Aucun site pour l’instant' },
   { label: 'Description', value: data.notes || 'Aucune description.', wide: true },
@@ -84,6 +93,20 @@ async function submit() {
         <v-text-field v-model="data.title" label="Intitulé de la mission*" class="md:col-span-2" :rules="[required]" />
         <v-text-field v-model="data.startAt" label="Début prévisionnel" type="datetime-local" :rules="[validPeriod]" />
         <v-text-field v-model="data.endAt" label="Fin prévisionnelle" type="datetime-local" :rules="[validPeriod]" />
+        <v-select
+          v-model="data.zoneId"
+          label="Zone"
+          :items="zoneItems"
+          :loading="zonesLoading"
+          :rules="[activeZone]"
+          prepend-inner-icon="mdi-map-legend"
+          class="md:col-span-2"
+          clearable
+          hint="Les superviseurs généraux de la zone suivent la mission en lecture seule."
+          persistent-hint
+        >
+          <template #no-data><AppMissingOption text="Aucune zone active." label="Créer une zone" :to="{ name: 'admin-zones', query: { create: '1' } }" /></template>
+        </v-select>
         <v-textarea v-model="data.notes" label="Description" rows="4" class="md:col-span-2" />
       </v-card-text>
     </v-form>

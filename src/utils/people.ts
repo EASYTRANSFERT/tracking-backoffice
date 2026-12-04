@@ -19,4 +19,4 @@ export const byName = (a: Named, b: Named) =>
 export const isTeamMember = (user: Pick<EnterpriseUser, 'role'>) => user.role === 'agent' || user.role === 'teamLeader'
 
 /** Rôle d'un compte de l'entreprise, tel qu'affiché à côté de son nom. */
-export const enterpriseRoleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', teamLeader: 'Chef d’équipe', agent: 'Agent' }
+export const enterpriseRoleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', generalSupervisor: 'Superviseur général', teamLeader: 'Chef d’équipe', agent: 'Agent' }

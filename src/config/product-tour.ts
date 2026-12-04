@@ -42,6 +42,7 @@ export const productTourSteps: Record<UserRole, ProductTourStep[]> = {
     nav('admin-teams', 'Équipes', 'Regroupez les agents en équipes, chacune avec son chef d’équipe.'),
     nav('admin-sites', 'Sites', 'Les lieux d’intervention, leur zone de pointage et le planning des agents.'),
     nav('admin-missions', 'Missions', 'Les missions confiées à un superviseur, avec leurs sites.'),
+    nav('admin-zones', 'Zones', 'Regroupez les missions par zone et désignez les superviseurs généraux qui les suivent.'),
     nav('admin-checks', 'Contrôles', 'Les contrôles de présence envoyés aux agents pendant leur service.'),
     nav('admin-periods', 'Périodes', 'Les périodes de travail à valider puis clôturer, équipe par équipe.'),
     nav('admin-adjustments', 'Régularisations', 'Les corrections apportées aux pointages, avec leur motif.'),
@@ -61,5 +62,15 @@ export const productTourSteps: Record<UserRole, ProductTourStep[]> = {
     nav('supervisor-adjustments', 'Régularisations', 'Corrigez un pointage erroné, avec son motif.'),
     ...accountSteps,
     { target: 'onboarding-start', title: 'Par où commencer ?', description: 'Ce bouton vous guide étape par étape dans vos premières actions.' },
+  ],
+  generalSupervisor: [
+    welcome('Une visite rapide de l’espace superviseur général : vous y suivez, en lecture seule, les missions des zones qui vous sont confiées.'),
+    menuToggle,
+    nav('general-supervisor-missions', 'Missions', 'Les missions de vos zones, avec leurs sites, leurs équipes et leurs pointages.'),
+    nav('general-supervisor-planning', 'Planning', 'Les créneaux planifiés de chaque site, semaine par semaine.'),
+    nav('general-supervisor-sessions', 'Sessions', 'Les pointages des agents sur les sites de vos zones.'),
+    nav('general-supervisor-exports', 'Exports', 'Téléchargez le planning d’un site au format Excel ou PDF.'),
+    nav('general-supervisor-activity', 'Journal d’activité', 'Les actions réalisées sur les missions de vos zones, filtrables par action, auteur et dates.'),
+    ...accountSteps,
   ],
 }

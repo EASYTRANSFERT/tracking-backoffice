@@ -16,6 +16,7 @@ import { useBusy } from '@/composables/useBusy'
 import { useMissionSites } from '@/composables/useMissionSites'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
 
 const route = useRoute()
 const router = useRouter()
@@ -59,7 +60,15 @@ const openSite = (siteId: string) => router.push({ name: 'admin-site-details', p
 const createSite = () => mission.value && router.push({ name: 'admin-site-create', query: { missionId: mission.value.id } })
 
 
+const zoneStore = useZoneStore()
+const zoneLabel = computed(() => {
+  const zone = zoneStore.findZone(mission.value?.zoneId)
+  if (!zone) return mission.value?.zoneId ? '…' : 'Aucune zone'
+  return zone.status === 'ARCHIVED' ? `${zone.name} (archivée)` : zone.name
+})
+
 onMounted(async () => {
+  zoneStore.loadZones().catch(() => undefined)
   store.loadTeamOptions().catch(() => undefined)
   store.loadDirectory().catch(() => undefined)
   if (mission.value) return
@@ -98,6 +107,7 @@ async function closeMission() {
           <v-divider />
           <v-card-text class="grid gap-5 px-6 py-6 sm:grid-cols-2">
             <div><p class="text-xs text-[#848484]">Référence</p><p class="mt-1 font-medium">{{ mission.code }}</p></div>
+            <div><p class="text-xs text-[#848484]">Zone</p><p class="mt-1 font-medium">{{ zoneLabel }}</p></div>
             <div><p class="text-xs text-[#848484]">Créée le</p><p class="mt-1 font-medium">{{ formatLongDateTime(mission.createdAt) }}</p></div>
             <div><p class="text-xs text-[#848484]">Début prévisionnel</p><p class="mt-1 font-medium">{{ formatLongDateTime(mission.startAt) }}</p></div>
             <div><p class="text-xs text-[#848484]">Fin prévisionnelle</p><p class="mt-1 font-medium">{{ formatLongDateTime(mission.endAt) }}</p></div>

@@ -2,6 +2,8 @@ export type ApiUserRole =
   | 'OPERATOR'
   | 'ADMIN'
   | 'SUPERVISOR'
+  /** Suit, en lecture seule, les missions des zones où il est désigné. */
+  | 'GENERAL_SUPERVISOR'
   | 'TEAM_LEAD'
   | 'AGENT'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AppStatusChip from '@/Components/AppStatusChip.vue'
@@ -24,15 +24,18 @@ const archiving = ref(false)
 const site = computed(() => store.getSiteById(route.params.siteId as string))
 const mission = computed(() => site.value?.missionId ? store.getMissionById(site.value.missionId) : undefined)
 
-onMounted(async () => {
+// Suivi du paramètre (et non au montage seulement) : un lien de réaffectation mène d'un site à un autre sans recréer la page.
+watch(() => route.params.siteId, async (siteId) => {
+  if (typeof siteId !== 'string') return
+  loading.value = true
   try {
-    await Promise.all([store.loadSite(route.params.siteId as string), store.loadDirectory(), store.loadMissions()])
+    await Promise.all([store.loadSite(siteId), store.loadDirectory(), store.loadMissions()])
   } catch (error) {
     feedback.error(getApiErrorMessage(error, 'Impossible de charger ce site.'))
   } finally {
     loading.value = false
   }
-})
+}, { immediate: true })
 
 async function archive() {
   if (!site.value) return

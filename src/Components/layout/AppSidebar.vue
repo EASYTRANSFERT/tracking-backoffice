@@ -20,6 +20,27 @@ const navigationItems = computed(() => {
   )
 })
 
+const settingsRoute = computed(() => {
+  switch (activeRole.value) {
+    case 'administrator':
+      return 'admin-settings'
+    case 'supervisor':
+      return 'supervisor-settings'
+    case 'generalSupervisor':
+      return 'general-supervisor-settings'
+    default:
+      return 'settings'
+  }
+})
+
+const profile = computed(() => {
+  const name = currentUser.value?.names ?? 'Utilisateur'
+  const initials = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('')
 
 
 const routeGroups: Record<string, string[]> = {
@@ -56,6 +77,9 @@ const routeGroups: Record<string, string[]> = {
   'admin-devices': ['admin-devices', 'admin-device-details'],
   'supervisor-missions': ['supervisor-missions', 'supervisor-mission-details'],
   'supervisor-periods': ['supervisor-periods', 'supervisor-period-details'],
+  'admin-zones': ['admin-zones'],
+  'general-supervisor-missions': ['general-supervisor-missions', 'general-supervisor-mission-details'],
+  'general-supervisor-periods': ['general-supervisor-periods', 'general-supervisor-period-details'],
 }
 
 function isItemActive(routeName: string) {

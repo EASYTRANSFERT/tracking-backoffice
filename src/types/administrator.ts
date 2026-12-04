@@ -1,4 +1,4 @@
-export type EnterpriseUserRole = 'administrator' | 'supervisor' | 'teamLeader' | 'agent'
+export type EnterpriseUserRole = 'administrator' | 'supervisor' | 'generalSupervisor' | 'teamLeader' | 'agent'
 export type EnterpriseUserStatus = 'active' | 'invited' | 'disabled'
 export type SiteStatus = 'draft' | 'active' | 'inactive'
 export type MissionStatus = 'scheduled' | 'ongoing' | 'completed' | 'cancelled'
@@ -72,6 +72,7 @@ export interface Mission {
   startAt?: string
   endAt?: string
   supervisorUserId?: string
+  zoneId?: string
   status: MissionStatus
   notes: string
   openedAt?: string
@@ -80,4 +81,4 @@ export interface Mission {
   updatedAt?: string
 }
 
-export type MissionInput = Pick<Mission, 'title' | 'startAt' | 'endAt' | 'notes'> & { supervisorUserId: string }
+export type MissionInput = Pick<Mission, 'title' | 'startAt' | 'endAt' | 'notes'> & { supervisorUserId: string; zoneId?: string | null }
