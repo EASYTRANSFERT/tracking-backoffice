@@ -310,6 +310,12 @@ const router = createRouter({
           component: () => import('@/pages/administrator/CompanySettingsPage.vue'),
           meta: { title: 'Paramètres de l’entreprise', allowedRoles: ['administrator'] },
         },
+        {
+          path: 'settings/droits',
+          name: 'admin-supervisor-rights',
+          component: () => import('@/pages/administrator/SupervisorRightsPage.vue'),
+          meta: { title: 'Gestion des droits', allowedRoles: ['administrator'] },
+        },
       ],
     },
     {

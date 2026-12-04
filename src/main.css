@@ -75,10 +75,17 @@
   opacity: 1;
 }
 
-/* Info-bulles lisibles : le fond par défaut de Vuetify (surface-variant) est presque blanc, comme son texte. */
-.v-tooltip > .v-overlay__content {
-  background: #252830;
-  color: #fff;
+/*
+ * Info-bulles lisibles : le fond par défaut de Vuetify (surface-variant) est presque blanc, comme son texte.
+ * Sélecteur renforcé (.v-overlay) : la feuille du composant, chargée après celle-ci, l'emporterait à égalité.
+ */
+/* Même teinte que les pastilles d'icônes (red-lighten-5) : rouge très clair, texte rouge foncé, filet rosé. */
+.v-tooltip.v-overlay > .v-overlay__content {
+  background: #ffebee;
+  color: #a50b11;
+  border: 1px solid #f7c6c9;
+  font-weight: 500;
+  box-shadow: 0 4px 12px rgb(216 15 22 / 0.08);
 }
 
 /*
@@ -106,8 +113,11 @@
   box-shadow: none;
 }
 
-[data-theme='dark'] .v-tooltip > .v-overlay__content {
-  background: #2a2a2a;
+[data-theme='dark'] .v-tooltip.v-overlay > .v-overlay__content {
+  background: #2a0b0d;
+  color: #ffb3b6;
+  border-color: #4d1418;
+  box-shadow: none;
 }
 
 /* Textes */
