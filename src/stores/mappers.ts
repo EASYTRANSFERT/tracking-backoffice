@@ -5,6 +5,7 @@ import type { EnterpriseUser, Mission, Site, SitePoint, Team } from '@/types/adm
 import type { MissionResponse } from '@/types/mission'
 import type { SiteCoordinate, SiteResponse } from '@/types/site'
 import type { TeamResponse } from '@/types/team'
+import { siteKindOf } from '@/utils/site-geometry'
 import type { ApiUserRole, UserResponse } from '@/types/user'
 
 export function toArea(points: SitePoint[]): SiteCoordinate[] {
@@ -13,14 +14,17 @@ export function toArea(points: SitePoint[]): SiteCoordinate[] {
 
 // Ville, adresses des points et image du QR n'existent pas côté API : on conserve la copie locale existante.
 export function mapSite(site: SiteResponse, previous?: Site): Site {
+  // Surface : le contour ; tronçon : le tracé, dans l'ordre du départ à l'arrivée.
+  const kind = siteKindOf(site)
+  const geometry = (kind === 'SECTION' ? site.path : site.area) ?? []
   // Un point incomplet renvoyé par l'API est ignoré plutôt que de bloquer toute la liste.
-  const validArea = (site.area ?? []).filter((point) => Number.isFinite(point?.latitude) && Number.isFinite(point?.longitude))
+  const validArea = geometry.filter((point) => Number.isFinite(point?.latitude) && Number.isFinite(point?.longitude))
   const points: SitePoint[] = validArea.map((point, index) => {
     const known = previous?.points?.[index]
     const address = known?.latitude === point.latitude && known.longitude === point.longitude ? known.address : undefined
     return { latitude: point.latitude, longitude: point.longitude, address }
   })
-  // Le premier point du contour sert de repère sur la carte des sites.
+  // Le premier point (contour, ou départ du tronçon) sert de repère sur la carte des sites.
   const [anchor] = points
   return {
     id: site.id,
@@ -31,6 +35,7 @@ export function mapSite(site: SiteResponse, previous?: Site): Site {
     latitude: anchor?.latitude.toFixed(6),
     longitude: anchor?.longitude.toFixed(6),
     radiusM: site.radiusM,
+    kind,
     points,
     missionId: site.missionId ?? undefined,
     teamId: site.teamId,

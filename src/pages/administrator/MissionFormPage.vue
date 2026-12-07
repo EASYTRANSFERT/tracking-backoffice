@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiErrorCode, getApiErrorMessage } from '@/utils/api-error'
+import { apiCodeMessage, apiErrorCode, getApiErrorMessage } from '@/utils/api-error'
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -9,7 +9,8 @@ import MissionForm from '@/Components/missions/MissionForm.vue'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import { useZoneStore } from '@/stores/zone.store'
-import { zoneErrorMessage } from '@/utils/zone-error'
+import { delegationErrorMessage } from '@/utils/permission-error'
+import { zoneRefusals } from '@/utils/zone-error'
 import type { MissionInput } from '@/types/administrator'
 
 const route = useRoute()
@@ -56,7 +57,7 @@ async function submit(payload: MissionInput) {
     dirty.value = true
     // ZONE_ARCHIVED : la zone choisie vient d'être archivée ; la liste est relue pour ne plus la proposer.
     if (apiErrorCode(error) === 'ZONE_ARCHIVED') zoneStore.loadZones(true).catch(() => undefined)
-    feedback.error(zoneErrorMessage(error, 'Impossible d’enregistrer la mission.'))
+    feedback.error(apiCodeMessage(error, zoneRefusals) ?? delegationErrorMessage(error, 'Impossible d’enregistrer la mission.'))
   }
   finally { loading.value = false }
 }

@@ -8,6 +8,7 @@ import type { ApiProblemDetails } from '@/types/api'
 import type { AssignTenantPlanRequest, CreateOfferRequest, CreateTenantRequest, OfferResponse, SuspendTenantRequest, TenantResponse, UpdateTenantRequest } from '@/types/platform'
 import type { ApiMissionStatus, AssignMissionSitesRequest, AssignMissionSupervisorRequest, CreateMissionRequest, MissionResponse, UpdateMissionRequest } from '@/types/mission'
 import type { CreateSiteRequest, SiteResponse, UpdateSiteRequest } from '@/types/site'
+import { geometryProblem } from '@/utils/site-geometry'
 import type { AssignmentImportRejection, AssignmentResponse, CreateAssignmentsRequest, ReassignAssignmentRequest, UpdateAssignmentRequest } from '@/types/assignment'
 import { addDays, startOfWeek, toDayKey } from '@/Components/sites/site-schedule'
 import type { AuditLogResponse } from '@/types/audit'
@@ -20,6 +21,7 @@ import { checkScheduleHandlers } from '@/mocks/check-schedule-handlers'
 import { demoRequestHandlers } from '@/mocks/demo-request-handlers'
 import { missionOverviewHandlers } from '@/mocks/mission-overview-handlers'
 import { periodHandlers } from '@/mocks/period-handlers'
+import { permissionHandlers } from '@/mocks/permission-handlers'
 import { periodTotalsHandlers } from '@/mocks/period-totals-handlers'
 import { createZoneMock, mockMissionZoneIds } from '@/mocks/zone-handlers'
 import type { AssignTeamLeadRequest, CreateTeamRequest, TeamMembersRequest, TeamResponse, UpdateTeamRequest } from '@/types/team'
@@ -93,6 +95,7 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
   missionId: mockMissions.find((mission) => mission.siteId === site.id)?.id ?? mockMissions[0]!.id,
   name: site.name,
   address: site.address,
+  kind: 'AREA' as const,
   // Petit triangle autour de la position du site fictif.
   area: [[0, 0], [0.0006, 0.0004], [0.0002, 0.0011]].map(([lat, lng]) => ({
     latitude: Number((Number(site.latitude ?? 7.6899) + lat!).toFixed(6)),
@@ -106,6 +109,12 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
   createdAt: site.createdAt,
   updatedAt: site.createdAt,
 }))
+// Tronçon fictif : une voie à balayer, du départ à l'arrivée.
+sites.push({
+  id: 'site-section-1', missionId: mockMissions[0]!.id, name: 'Voie Siporex', address: 'Yopougon', kind: 'SECTION',
+  path: [[5.3401, -4.0712], [5.3409, -4.0698], [5.3416, -4.0681]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
+  radiusM: 100, managerId: 'user-2', teamId: 'team-2', status: 'ACTIVE', createdAt: '2026-09-05T08:00:00Z', updatedAt: '2026-09-05T08:00:00Z',
+})
 // QR factice (PNG 1×1) : le vrai visuel est produit par l'API.
 const mockQrImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
@@ -217,6 +226,12 @@ function problem(status: number, code: string, detail: string): HttpResponse<Def
   return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } })
 }
 
+/** 400 VALIDATION_FAILED sur la géométrie d'un site : le champ en faute est dans `extensions.field`. */
+function geometryFailure(failure: { field: 'area' | 'path'; detail: string }) {
+  const body = { title: 'VALIDATION_FAILED', status: 400, detail: failure.detail, code: 'VALIDATION_FAILED', extensions: { field: failure.field } }
+  return HttpResponse.json(body, { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+}
+
 function page<T>(request: Request, items: T[]) {
   const url = new URL(request.url)
   const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 20), 1), 200)
@@ -245,6 +260,7 @@ export const handlers = [
   ...checkScheduleHandlers(api, problem),
   ...demoRequestHandlers(api, problem, page),
   ...zoneMock.handlers(api, problem, page),
+  ...permissionHandlers(api, problem, page, () => users),
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const inScope = zoneMock.siteScope(request)
@@ -258,12 +274,16 @@ export const handlers = [
   }),
   http.post(api('/sites'), async ({ request }) => {
     const payload = (await request.json()) as CreateSiteRequest
-    if (!payload.area || payload.area.length < 3) return problem(400, 'VALIDATION_FAILED', 'Le contour du site doit compter au moins 3 points.')
+    const kind = payload.kind ?? 'AREA'
+    if (kind !== 'AREA' && kind !== 'SECTION') return problem(400, 'VALIDATION_FAILED', 'Le type de site doit être AREA ou SECTION.')
+    const failure = geometryProblem(kind, payload)
+    if (failure) return geometryFailure(failure)
     if (!payload.address && !payload.locationDescription) return problem(400, 'VALIDATION_FAILED', 'Renseignez l’adresse ou la description de l’emplacement.')
     const timestamp = now()
     const site: SiteResponse = {
       id: `sit_${Date.now()}`, missionId: payload.missionId, teamId: payload.teamId, name: payload.name,
-      address: payload.address, locationDescription: payload.locationDescription, area: payload.area,
+      address: payload.address, locationDescription: payload.locationDescription, kind,
+      ...(kind === 'SECTION' ? { path: payload.path } : { area: payload.area }),
       radiusM: payload.toleranceRadius ?? 100, managerId: payload.responsibleId, status: 'ACTIVE', createdAt: timestamp, updatedAt: timestamp,
     }
     sites.unshift(site)
@@ -273,7 +293,11 @@ export const handlers = [
     const site = sites.find((item) => item.id === String(params.id))
     if (!site) return problem(404, 'NOT_FOUND', 'Site introuvable.')
     if (site.status === 'ARCHIVED') return problem(409, 'SITE_ARCHIVED', 'Ce site est archivé.')
-    const { responsibleId, toleranceRadius, ...payload } = (await request.json()) as UpdateSiteRequest
+    const body = (await request.json()) as UpdateSiteRequest & { kind?: unknown }
+    if (body.kind !== undefined) return problem(400, 'VALIDATION_FAILED', 'Le type d’un site ne se modifie pas.')
+    const failure = geometryProblem(site.kind ?? 'AREA', body, 'update')
+    if (failure) return geometryFailure(failure)
+    const { responsibleId, toleranceRadius, ...payload } = body
     if (payload.missionId && site.missionId && payload.missionId !== site.missionId) return problem(409, 'CONFLICT', 'Ce site est déjà rattaché à une mission.')
     Object.assign(site, payload, { updatedAt: now() })
     if (responsibleId) site.managerId = responsibleId

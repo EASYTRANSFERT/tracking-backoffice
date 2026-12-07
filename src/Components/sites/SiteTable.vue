@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import AppStatusChip from '@/Components/AppStatusChip.vue'
 import AppDataTable, { type AppDataTableColumn } from '@/Components/common/AppDataTable.vue'
 import SitesMap from '@/Components/sites/SitesMap.vue'
+import { SITE_KIND_LABELS } from '@/utils/site-geometry'
 import type { Site, SiteStatus } from '@/types/administrator'
 
 /** readonly : consultation seule (superviseur général) ; ni QR code, ni modification, ni archivage. */
@@ -58,9 +59,12 @@ const columns = computed<AppDataTableColumn[]>(() => [
     </template>
     <template #cell-site="{ item: site }">
       <div class="flex min-h-16 items-center gap-3">
-        <v-avatar color="red-lighten-5" rounded="lg"><v-icon icon="mdi-map-marker-outline" color="primary" /></v-avatar>
+        <v-avatar color="red-lighten-5" rounded="lg"><v-icon :icon="site.kind === 'SECTION' ? 'mdi-vector-polyline' : 'mdi-map-marker-outline'" color="primary" /></v-avatar>
         <div>
-          <p class="font-semibold text-[#292d38]">{{ site.name }}</p>
+          <p class="flex items-center gap-2 font-semibold text-[#292d38]">
+            {{ site.name }}
+            <v-chip size="x-small" variant="tonal" :color="site.kind === 'SECTION' ? 'info' : 'secondary'" :prepend-icon="site.kind === 'SECTION' ? 'mdi-vector-polyline' : 'mdi-vector-triangle'">{{ SITE_KIND_LABELS[site.kind ?? 'AREA'] }}</v-chip>
+          </p>
           <p class="text-xs text-[#848484]">{{ [site.city, site.address].filter(Boolean).join(' · ') || 'Informations à compléter' }}</p>
         </div>
       </div>

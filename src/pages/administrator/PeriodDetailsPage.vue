@@ -9,18 +9,25 @@ import PeriodCloseDialog from '@/Components/periods/PeriodCloseDialog.vue'
 import PeriodReopenDialog from '@/Components/periods/PeriodReopenDialog.vue'
 import PeriodStateChip from '@/Components/periods/PeriodStateChip.vue'
 import { usePeriodAccess } from '@/composables/usePeriodAccess'
+import { usePermissions } from '@/composables/usePermissions'
 import { useUserDisplay } from '@/composables/useUserDisplay'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { CLOSURE_POLL_INTERVAL_MS, usePeriodStore } from '@/stores/period.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import { apiErrorCode, getApiErrorMessage } from '@/utils/api-error'
 import { formatPeriodRange, periodErrorMessage, readClosureBlockers } from '@/utils/period-format'
+import { delegationErrorMessage } from '@/utils/permission-error'
 import type { PeriodBlockers } from '@/types/period'
 
 const route = useRoute()
 const router = useRouter()
 const store = usePeriodStore()
-const { readonly, listRoute } = usePeriodAccess()
+const { listRoute } = usePeriodAccess()
+// Clôture et réouverture : l'administrateur, ou un superviseur à qui ces droits ont été délégués.
+const { can } = usePermissions()
+const mayClose = computed(() => can('PERIODS_CLOSE'))
+const mayReopen = computed(() => can('PERIODS_REOPEN'))
+const readonly = computed(() => !mayClose.value && !mayReopen.value)
 const administratorStore = useAdministratorStore()
 const feedback = useUiFeedbackStore()
 
@@ -78,7 +85,7 @@ async function reopen(reason: string) {
     feedback.success('Période rouverte.')
     reopenOpen.value = false
   } catch (error) {
-    reopenError.value = periodErrorMessage(error) ?? getApiErrorMessage(error, 'Impossible de rouvrir la période.')
+    reopenError.value = periodErrorMessage(error) ?? delegationErrorMessage(error, 'Impossible de rouvrir la période.')
   }
 }
 
@@ -111,7 +118,7 @@ async function close(payload: { code?: string; force: boolean; reason?: string }
       if (code === 'STEP_UP_REQUIRED') stepUpDone.value = false
       // L'état affiché n'était plus à jour : on recharge la période pour refléter son état réel.
       if (code === 'PERIOD_INVALID_TRANSITION' || code === 'PERIOD_ALREADY_CLOSED') load()
-      closeError.value = periodErrorMessage(error) ?? getApiErrorMessage(error, 'Impossible de clôturer la période.')
+      closeError.value = periodErrorMessage(error) ?? delegationErrorMessage(error, 'Impossible de clôturer la période.')
     }
   }
 }
@@ -193,11 +200,13 @@ async function close(payload: { code?: string; force: boolean; reason?: string }
           <v-progress-linear v-if="period.state === 'CLOSING'" indeterminate color="primary" class="mt-4" />
           <v-divider class="my-5" />
           <div v-if="!readonly" class="space-y-3">
-            <v-btn block color="primary" variant="flat" prepend-icon="mdi-lock-check-outline" :disabled="!canClose" @click="openClose(false)">Clôturer la période</v-btn>
-            <v-btn block variant="tonal" color="error" prepend-icon="mdi-lock-alert-outline" :disabled="!canClose" @click="openClose(true)">Forcer la clôture</v-btn>
-            <v-btn v-if="canReopen" block variant="tonal" color="warning" prepend-icon="mdi-lock-open-variant-outline" @click="openReopen">Rouvrir pour correction</v-btn>
+            <template v-if="mayClose">
+              <v-btn block color="primary" variant="flat" prepend-icon="mdi-lock-check-outline" :disabled="!canClose" @click="openClose(false)">Clôturer la période</v-btn>
+              <v-btn block variant="tonal" color="error" prepend-icon="mdi-lock-alert-outline" :disabled="!canClose" @click="openClose(true)">Forcer la clôture</v-btn>
+            </template>
+            <v-btn v-if="mayReopen && canReopen" block variant="tonal" color="warning" prepend-icon="mdi-lock-open-variant-outline" @click="openReopen">Rouvrir pour correction</v-btn>
           </div>
-          <p v-if="readonly" class="mt-4 text-xs leading-5 text-[#747985]">La clôture et la réouverture d’une période sont réservées à l’administrateur.</p>
+          <p v-if="readonly" class="mt-4 text-xs leading-5 text-[#747985]">La clôture et la réouverture d’une période sont réservées à l’administrateur et aux comptes à qui il en a donné le droit.</p>
           <p v-else class="mt-4 text-xs leading-5 text-[#747985]">
             <template v-if="period.state === 'CLOSED'">Une période clôturée est immuable : elle ne se rouvre jamais.</template>
             <template v-else-if="period.state === 'IN_VALIDATION'">La clôture demande votre code TOTP. Elle est refusée tant que des sessions sont en attente ou ouvertes, sauf clôture forcée avec motif. La réouverture, avec motif, remet la période en « Ouverte ».</template>
@@ -208,7 +217,7 @@ async function close(payload: { code?: string; force: boolean; reason?: string }
       </v-card>
     </div>
 
-    <PeriodReopenDialog v-if="!readonly" v-model="reopenOpen" :loading="store.isSaving" :error-message="reopenError" @submit="reopen" />
-    <PeriodCloseDialog v-if="!readonly" :period="closeOpen ? period ?? null : null" :blockers="blockers" :step-up-done="stepUpDone" :forced="closeForced" :loading="store.isSaving" :error-message="closeError" @submit="close" @cancel="closeOpen = false" />
+    <PeriodReopenDialog v-if="mayReopen" v-model="reopenOpen" :loading="store.isSaving" :error-message="reopenError" @submit="reopen" />
+    <PeriodCloseDialog v-if="mayClose" :period="closeOpen ? period ?? null : null" :blockers="blockers" :step-up-done="stepUpDone" :forced="closeForced" :loading="store.isSaving" :error-message="closeError" @submit="close" @cancel="closeOpen = false" />
   </div>
 </template>

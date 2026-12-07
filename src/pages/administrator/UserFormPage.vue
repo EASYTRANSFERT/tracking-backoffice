@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getApiErrorMessage } from '@/utils/api-error'
+import { delegationErrorMessage } from '@/utils/permission-error'
 import { computed, onMounted, ref } from 'vue'; import { storeToRefs } from 'pinia'; import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'; import PageHeader from '@/Components/layout/PageHeader.vue'; import UserForm from '@/Components/users/UserForm.vue'; import { useAdministratorStore } from '@/stores/administrator.store'; import { useUiFeedbackStore } from '@/stores/ui-feedback.store'; import type { EnterpriseUserInput } from '@/types/administrator'
 const route = useRoute(); const router = useRouter(); const store = useAdministratorStore(); const feedback = useUiFeedbackStore(); const { knownTeams } = storeToRefs(store); const id = computed(() => route.params.userId as string | undefined); const user = computed(() => id.value ? store.findUser(id.value) : undefined); const dirty = ref(false)
 // Compte à modifier et liste complète des équipes, même hors de la page déjà chargée.
@@ -13,7 +13,7 @@ async function submit(payload: EnterpriseUserInput) {
   saving.value = true; dirty.value = false; let userId: string
   // Seul l'appel à l'API peut échouer ici : une fois le compte créé, la suite ne doit jamais annoncer un échec.
   try { userId = id.value ? (await store.updateUser(id.value, payload), id.value) : await store.createUser(payload) }
-  catch (error) { dirty.value = true; feedback.error(getApiErrorMessage(error, 'Impossible d’enregistrer cet utilisateur.')); return }
+  catch (error) { dirty.value = true; feedback.error(delegationErrorMessage(error, 'Impossible d’enregistrer cet utilisateur.')); return }
   finally { saving.value = false }
   feedback.success(id.value ? 'Utilisateur mis à jour.' : 'Utilisateur créé.')
   await router.push({ name: 'admin-user-details', params: { userId } }) }

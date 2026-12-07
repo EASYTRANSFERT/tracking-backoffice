@@ -7,18 +7,18 @@ import { teamService } from '@/Services/team.service'
 import { userService } from '@/Services/user.service'
 import { missionService } from '@/Services/mission.service'
 import { siteService } from '@/Services/site.service'
-import { mapMission, mapSite, mapTeam, mapUser, roleToApi, rolesToApi, toArea } from '@/stores/mappers'
+import { mapMission, mapSite, mapTeam, mapUser, roleToApi, rolesToApi } from '@/stores/mappers'
 import { mockEnterpriseUsers, mockTeams } from '@/mocks/administrator-data'
 import { useAuthStore } from '@/stores/auth.store'
 import { readRejectedImportReport } from '@/utils/matricule-import'
 import { listAllPages } from '@/utils/pagination'
+import { createGeometry, hasEnoughPoints, updateGeometry } from '@/utils/site-geometry'
 import type { EnterpriseUser, EnterpriseUserInput, Mission, MissionInput, Site, SiteInput, Team, TeamInput } from '@/types/administrator'
 import type { CreateMissionRequest, UpdateMissionRequest } from '@/types/mission'
-import type { CreateSiteRequest, SiteCoordinate, UpdateSiteRequest } from '@/types/site'
+import type { CreateSiteRequest, UpdateSiteRequest } from '@/types/site'
 import type { MatriculeImportReport, UpdateUserRequest } from '@/types/user'
 
 const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
-const sameArea = (a: SiteCoordinate[], b: SiteCoordinate[]) => JSON.stringify(toArea(a)) === JSON.stringify(toArea(b))
 
 function toIso(value?: string) {
   return value ? new Date(value).toISOString() : undefined
@@ -367,12 +367,13 @@ export const useAdministratorStore = defineStore('administrator', () => {
   }
 
   async function createSite(input: SiteInput) {
-    if (!input.managerId || !input.points || input.points.length < 3) throw new Error('Superviseur et périmètre sont obligatoires.')
+    const kind = input.kind ?? 'AREA'
+    if (!input.managerId || !input.points || !hasEnoughPoints(kind, input.points.length)) throw new Error('Superviseur et périmètre sont obligatoires.')
     const payload: CreateSiteRequest = {
       name: input.name.trim(),
       address: input.address?.trim() || undefined,
       locationDescription: input.locationDescription?.trim() || undefined,
-      area: toArea(input.points),
+      ...createGeometry(kind, input.points),
       toleranceRadius: input.radiusM || undefined,
       responsibleId: input.managerId,
       missionId: input.missionId || undefined,
@@ -399,7 +400,8 @@ export const useAdministratorStore = defineStore('administrator', () => {
     if (input.teamId && input.teamId !== current.teamId) payload.teamId = input.teamId
     // Une mission peut être donnée à un site qui n'en a pas ; elle ne se change plus ensuite.
     if (input.missionId && !current.missionId) payload.missionId = input.missionId
-    if (input.points && input.points.length >= 3 && !sameArea(input.points, current.points ?? [])) payload.area = toArea(input.points)
+    // Le type ne change pas : seul le champ du type (`area` ou `path`) est envoyé, jamais `kind`.
+    Object.assign(payload, updateGeometry(current.kind ?? 'AREA', input.points, current.points))
     const local = { ...current, city: input.city, points: input.points }
     const updated = Object.keys(payload).length ? mapSite(await siteService.update(id, payload), local) : local
     replaceSite(updated)

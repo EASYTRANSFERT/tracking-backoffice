@@ -2,6 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as L from 'leaflet'
 
+import { sectionLayers, sectionPointMarker, toLatLng } from '@/Components/sites/site-map'
+import { SITE_KIND_LABELS } from '@/utils/site-geometry'
+
 import type { Site, SiteStatus } from '@/types/administrator'
 
 const props = defineProps<{
@@ -61,7 +64,7 @@ function createPopup(site: Site) {
 
   const details = document.createElement('p')
   details.className = 'mt-1.5 text-[11px] text-[#747985]'
-  details.textContent = `${props.supervisorName(site)} · ${site.radiusM ?? 100} m`
+  details.textContent = `${SITE_KIND_LABELS[site.kind ?? 'AREA']} · ${props.supervisorName(site)} · ${site.radiusM ?? 100} m`
   content.append(details)
 
   const button = document.createElement('button')
@@ -90,20 +93,27 @@ function renderSites() {
       iconAnchor: [19, 36],
     })
 
-    const circle = L.circle(position, {
-      radius: site.radiusM ?? 100,
-      color,
-      fillColor: color,
-      fillOpacity: 0.1,
-      weight: 2,
-    })
+    // Tronçon : tracé, couloir de tolérance, départ et arrivée ; zone : cercle de tolérance autour du repère.
+    const path = site.kind === 'SECTION' ? (site.points ?? []).map(toLatLng) : []
+    if (path.length >= 2) {
+      sectionLayers(path, site.radiusM ?? 100, color).forEach((layer) => sitesLayer?.addLayer(layer))
+      sitesLayer?.addLayer(sectionPointMarker(path[0]!, 0, path.length, { interactive: false }))
+      sitesLayer?.addLayer(sectionPointMarker(path.at(-1)!, path.length - 1, path.length, { interactive: false }))
+    } else {
+      sitesLayer?.addLayer(L.circle(position, {
+        radius: site.radiusM ?? 100,
+        color,
+        fillColor: color,
+        fillOpacity: 0.1,
+        weight: 2,
+      }))
+    }
     const marker = L.marker(position, {
       icon,
       title: site.name,
       alt: `Site ${site.name}`,
     }).bindPopup(createPopup(site))
 
-    sitesLayer?.addLayer(circle)
     sitesLayer?.addLayer(marker)
   })
 

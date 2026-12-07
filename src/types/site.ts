@@ -1,5 +1,8 @@
 export type ApiSiteStatus = 'ACTIVE' | 'ARCHIVED'
 
+/** AREA : surface délimitée par un contour. SECTION : tronçon, tracé du départ à l'arrivée (voie, caniveau). */
+export type SiteKind = 'AREA' | 'SECTION'
+
 export interface SiteCoordinate {
   latitude: number
   longitude: number
@@ -13,9 +16,13 @@ export interface SiteResponse {
   name: string
   address?: string
   locationDescription?: string
-  /** Contour du site, dans l'ordre du tracé. */
-  area: SiteCoordinate[]
-  /** Tolérance autour du contour, en mètres. */
+  /** Absent des anciennes réponses : le site est alors une surface. */
+  kind?: SiteKind
+  /** Surface : contour du site, dans l'ordre du tracé. Absent pour un tronçon. */
+  area?: SiteCoordinate[]
+  /** Tronçon : points du tracé, du départ (premier) à l'arrivée (dernier). Absent pour une surface. */
+  path?: SiteCoordinate[]
+  /** Tolérance en mètres : autour du contour, ou de chaque côté du tracé. */
   radiusM: number
   managerId?: string
   status: ApiSiteStatus
@@ -28,16 +35,23 @@ export interface CreateSiteRequest {
   name: string
   address?: string
   locationDescription?: string
-  /** 3 à 50 points délimitant une surface. */
-  area: SiteCoordinate[]
+  /** AREA par défaut. Ne se modifie plus après la création. */
+  kind?: SiteKind
+  /** AREA : 3 à 50 points délimitant une surface. */
+  area?: SiteCoordinate[]
+  /** SECTION : 2 à 200 points, du départ à l'arrivée. */
+  path?: SiteCoordinate[]
   toleranceRadius?: number
   responsibleId: string
   missionId?: string
   teamId?: string
 }
 
-/** missionId : rattache à une mission un site qui n'en a pas encore. */
-export type UpdateSiteRequest = Partial<CreateSiteRequest>
+/**
+ * missionId : rattache à une mission un site qui n'en a pas encore.
+ * `kind` ne se modifie pas : une surface se redessine avec `area`, un tronçon avec `path`.
+ */
+export type UpdateSiteRequest = Partial<Omit<CreateSiteRequest, 'kind'>>
 
 export interface SiteListQuery {
   cursor?: string

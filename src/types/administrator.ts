@@ -1,3 +1,5 @@
+import type { SiteKind } from '@/types/site'
+
 export type EnterpriseUserRole = 'administrator' | 'supervisor' | 'generalSupervisor' | 'teamLeader' | 'agent'
 export type EnterpriseUserStatus = 'active' | 'invited' | 'disabled'
 export type SiteStatus = 'draft' | 'active' | 'inactive'
@@ -50,6 +52,9 @@ export interface Site {
   latitude?: string
   longitude?: string
   radiusM?: number
+  /** Surface (AREA, par défaut) ou tronçon (SECTION). */
+  kind?: SiteKind
+  /** Contour d'une surface, ou tracé d'un tronçon du départ à l'arrivée. */
   points?: SitePoint[]
   locationDescription?: string
   missionId?: string
