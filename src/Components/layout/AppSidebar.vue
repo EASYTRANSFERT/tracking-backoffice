@@ -4,14 +4,13 @@ import { storeToRefs } from 'pinia'
 import { RouterLink, useRoute } from 'vue-router'
 import AppLogo from '@/Components/common/AppLogo.vue'
 import { dashboardNavigation } from '@/config/dashboard-navigation'
-import { roleLabelByRole } from '@/types/roles'
 import { useAuthStore } from '@/stores/auth.store'
 
 const drawer = defineModel<boolean>({ default: true })
 const route = useRoute()
 const authStore = useAuthStore()
 const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
-const { activeRole, currentUser, tenant } = storeToRefs(authStore)
+const { activeRole } = storeToRefs(authStore)
 
 const navigationItems = computed(() => {
   if (!activeRole.value) return []
@@ -21,22 +20,7 @@ const navigationItems = computed(() => {
   )
 })
 
-const profile = computed(() => {
-  const name = currentUser.value?.names ?? 'Utilisateur'
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('')
 
-  return {
-    initials,
-    name,
-    label: activeRole.value ? roleLabelByRole[activeRole.value] : 'Profil indisponible',
-    company: tenant.value?.name ?? null,
-  }
-})
 
 const routeGroups: Record<string, string[]> = {
   companies: [
@@ -140,20 +124,6 @@ function isItemActive(routeName: string) {
             <span>{{ item.title }}</span>
           </RouterLink>
         </nav>
-      </div>
-
-      <!-- Paramètres et déconnexion sont dans le menu utilisateur (barre du haut). Le nom y figure aussi : sur un écran très peu haut, on rend la place au menu. -->
-      <div class="shrink-0 border-t border-[#eceef2] px-4 py-3 [@media(max-height:640px)]:hidden">
-        <div class="flex items-center gap-3 px-3 py-2">
-          <v-avatar color="primary" size="38"
-            ><span class="text-xs font-bold text-white">{{ profile.initials }}</span></v-avatar
-          >
-          <div class="min-w-0">
-            <p class="truncate text-xs font-bold text-[#292d38]">{{ profile.name }}</p>
-            <p class="text-[10px] text-[#848484]">{{ profile.label }}</p>
-            <p v-if="profile.company" class="truncate text-[10px] font-medium text-[#535865]">{{ profile.company }}</p>
-          </div>
-        </div>
       </div>
     </div>
   </v-navigation-drawer>
