@@ -1,4 +1,6 @@
-export type EnterpriseUserRole = 'administrator' | 'supervisor' | 'teamLeader' | 'agent'
+import type { SiteKind } from '@/types/site'
+
+export type EnterpriseUserRole = 'administrator' | 'supervisor' | 'generalSupervisor' | 'teamLeader' | 'agent'
 export type EnterpriseUserStatus = 'active' | 'invited' | 'disabled'
 export type SiteStatus = 'draft' | 'active' | 'inactive'
 export type MissionStatus = 'scheduled' | 'ongoing' | 'completed' | 'cancelled'
@@ -50,6 +52,9 @@ export interface Site {
   latitude?: string
   longitude?: string
   radiusM?: number
+  /** Surface (AREA, par défaut) ou tronçon (SECTION). */
+  kind?: SiteKind
+  /** Contour d'une surface, ou tracé d'un tronçon du départ à l'arrivée. */
   points?: SitePoint[]
   locationDescription?: string
   missionId?: string
@@ -72,6 +77,7 @@ export interface Mission {
   startAt?: string
   endAt?: string
   supervisorUserId?: string
+  zoneId?: string
   status: MissionStatus
   notes: string
   openedAt?: string
@@ -80,4 +86,4 @@ export interface Mission {
   updatedAt?: string
 }
 
-export type MissionInput = Pick<Mission, 'title' | 'startAt' | 'endAt' | 'notes'> & { supervisorUserId: string }
+export type MissionInput = Pick<Mission, 'title' | 'startAt' | 'endAt' | 'notes'> & { supervisorUserId: string; zoneId?: string | null }

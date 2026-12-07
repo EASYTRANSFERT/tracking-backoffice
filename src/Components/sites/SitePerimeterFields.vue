@@ -2,18 +2,25 @@
 import { computed, ref, watch } from 'vue'
 
 import LocationAutocomplete from '@/Components/sites/LocationAutocomplete.vue'
+import SitePathEditor from '@/Components/sites/SitePathEditor.vue'
 import SitePerimeterMap from '@/Components/sites/SitePerimeterMap.vue'
 import SitePointMapDialog from '@/Components/sites/SitePointMapDialog.vue'
 import { delimitsSurface, formatCoordinates, SITE_POINT_COUNT, SITE_POINT_MAX } from '@/Components/sites/site-map'
 import { MIN_TOLERANCE_RADIUS_M, toleranceRadiusRule } from '@/utils/site-radius'
+import { SITE_POINT_LIMITS, sectionProblem, toleranceLabel } from '@/utils/site-geometry'
 import type { SitePoint } from '@/types/administrator'
 import type { GeocodingResult } from '@/types/geocoding'
+import type { SiteKind } from '@/types/site'
 
-/** Étape « Périmètre » du formulaire de site : points du contour et rayon de tolérance. */
-const props = defineProps<{
+/** Étape « Périmètre » du formulaire de site : contour d'une zone ou tracé d'un tronçon, et rayon de tolérance. */
+const props = withDefaults(defineProps<{
   /** Vrai quand l'étape est affichée : Leaflet ne peut pas dimensionner une carte masquée. */
   active?: boolean
-}>()
+  /** Zone (contour fermé) ou tronçon (tracé du départ à l'arrivée). */
+  kind?: SiteKind
+  /** Refus de la géométrie par l'API (400, champ `area` ou `path`), affiché sous la carte. */
+  apiError?: string | null
+}>(), { kind: 'AREA', apiError: null })
 const emit = defineEmits<{ firstAddress: [address: string] }>()
 const points = defineModel<(SitePoint | null)[]>('points', { required: true })
 const radiusM = defineModel<number | undefined>('radiusM')
@@ -24,7 +31,14 @@ const mapPointIndex = ref(0)
 const perimeterError = ref<string | null>(null)
 const placedPoints = computed(() => points.value.filter((point): point is SitePoint => Boolean(point)))
 const placedCount = computed(() => placedPoints.value.length)
-const isFlatPerimeter = computed(() => placedCount.value >= SITE_POINT_COUNT && !delimitsSurface(placedPoints.value))
+const isSection = computed(() => props.kind === 'SECTION')
+const isFlatPerimeter = computed(() => !isSection.value && placedCount.value >= SITE_POINT_COUNT && !delimitsSurface(placedPoints.value))
+// Tronçon : le tracé est la liste des points placés, sans emplacement vide.
+const pathPoints = computed({
+  get: () => placedPoints.value,
+  set: (next: SitePoint[]) => { points.value = next },
+})
+const pathProblem = computed(() => isSection.value && placedCount.value >= SITE_POINT_LIMITS.SECTION.min ? sectionProblem(placedPoints.value) : null)
 // Facultatif : vide, l'API reprend le rayon par défaut de l'entreprise ; saisi, il est d'au moins 100 m.
 const radiusRule = (value?: number | string) => value === undefined || value === '' || toleranceRadiusRule(value)
 // Un point se débloque quand le précédent est placé.
@@ -57,11 +71,14 @@ function openMap(index: number) {
 
 async function validate() {
   const result = await form.value?.validate()
-  if (placedCount.value < SITE_POINT_COUNT) {
-    perimeterError.value = `Ajoutez au moins ${SITE_POINT_COUNT} points du périmètre pour positionner le site.`
+  const { min } = SITE_POINT_LIMITS[props.kind]
+  if (placedCount.value < min) {
+    perimeterError.value = isSection.value
+      ? `Placez au moins ${min} points du tracé : un départ et une arrivée.`
+      : `Ajoutez au moins ${min} points du périmètre pour positionner le site.`
     return false
   }
-  return Boolean(result?.valid) && !isFlatPerimeter.value
+  return Boolean(result?.valid) && !isFlatPerimeter.value && !pathProblem.value
 }
 defineExpose({ validate })
 </script>
@@ -69,10 +86,20 @@ defineExpose({ validate })
 <template>
   <v-form ref="form" @submit.prevent>
     <v-card-text class="space-y-5 px-6 py-6">
-      <v-alert type="warning" variant="tonal" density="compact" icon="mdi-alert-outline">
+      <slot name="kind" />
+      <template v-if="isSection">
+        <v-alert type="info" variant="tonal" density="compact" icon="mdi-vector-polyline">
+          Tracez le tronçon point par point, du départ à l’arrivée (au moins deux points). Les agents pourront pointer de chaque côté du tracé, dans la largeur admise.
+        </v-alert>
+        <SitePathEditor v-if="props.active" v-model="pathPoints" :radius-m="radiusM" @first-address="emit('firstAddress', $event)" />
+        <p class="text-right text-xs font-medium" :class="placedCount >= SITE_POINT_LIMITS.SECTION.min ? 'text-[#2e7d4f]' : 'text-[#535865]'">
+          {{ placedCount }} point{{ placedCount > 1 ? 's' : '' }} · {{ SITE_POINT_LIMITS.SECTION.min }} minimum
+        </p>
+      </template>
+      <v-alert v-else type="warning" variant="tonal" density="compact" icon="mdi-alert-outline">
         Pour positionner le site sur la carte, vous devez renseigner au moins trois points délimitant son périmètre. Vous pouvez en ajouter d’autres pour épouser la forme du site.
       </v-alert>
-      <div class="space-y-3">
+      <div v-if="!isSection" class="space-y-3">
         <div v-for="(point, index) in points" :key="index" class="flex items-start gap-3">
           <span
             class="mt-4 grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold"
@@ -106,8 +133,10 @@ defineExpose({ validate })
         </div>
       </div>
       <v-alert v-if="isFlatPerimeter" type="error" variant="tonal" density="compact" text="Les points sont alignés ou confondus : ils doivent délimiter une surface, pas une ligne." />
+      <v-alert v-if="pathProblem" type="error" variant="tonal" density="compact" :text="pathProblem" />
       <v-alert v-if="perimeterError" type="error" variant="tonal" density="compact" :text="perimeterError" />
-      <div class="space-y-2">
+      <v-alert v-if="apiError" type="error" variant="tonal" density="compact" :text="apiError" />
+      <div v-if="!isSection" class="space-y-2">
         <div class="flex items-center justify-between text-xs text-[#747985]">
           <p>Aperçu du périmètre</p>
           <p class="font-medium" :class="placedCount === points.length ? 'text-[#2e7d4f]' : 'text-[#535865]'">{{ placedCount }} / {{ points.length }} points</p>
@@ -116,13 +145,12 @@ defineExpose({ validate })
       </div>
       <v-text-field
         v-model.number="radiusM"
-        class="max-w-xs"
+        class="max-w-md"
         type="number"
         :min="MIN_TOLERANCE_RADIUS_M"
-        label="Rayon de tolérance"
+        :label="toleranceLabel(kind)"
         base-color="primary"
         prepend-inner-icon="mdi-map-marker-radius-outline"
-        suffix="m"
         placeholder="100"
         persistent-placeholder
         hint="Optionnel"

@@ -11,13 +11,19 @@ import PageHeader from '@/Components/layout/PageHeader.vue'
 import MissionOverviewDialog from '@/Components/missions/MissionOverviewDialog.vue'
 import SitePicker from '@/Components/sites/SitePicker.vue'
 import { getApiErrorMessage } from '@/utils/api-error'
+import { useAuthStore } from '@/stores/auth.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
 
 const route = useRoute()
 const store = useSupervisorStore()
 const feedback = useUiFeedbackStore()
 const { isLoading, hasLoaded, teamsById, members, isMembersLoading } = storeToRefs(store)
+// Page partagée avec le superviseur général, qui la consulte en lecture seule stricte (ni décision, ni régularisation, ni contrôle).
+const isGeneralSupervisor = computed(() => useAuthStore().activeRole === 'generalSupervisor')
+const zoneStore = useZoneStore()
+const listRoute = computed(() => isGeneralSupervisor.value ? 'general-supervisor-missions' : 'supervisor-missions')
 
 const missionId = computed(() => String(route.params.missionId))
 const mission = computed(() => store.getMissionById(missionId.value))
@@ -28,7 +34,7 @@ const selectedSiteId = ref<string>()
 const site = computed(() => sites.value.find((item) => item.id === selectedSiteId.value) ?? sites.value[0])
 const team = computed(() => site.value?.teamId ? teamsById.value[site.value.teamId] : undefined)
 // Un contrôle de présence ne vise que des agents pointés : il n'a de sens que mission en cours.
-const canTriggerCheck = computed(() => mission.value?.status === 'ongoing')
+const canTriggerCheck = computed(() => !isGeneralSupervisor.value && mission.value?.status === 'ongoing')
 const teamName = (teamId: string) => teamsById.value[teamId]?.name ?? 'Équipe'
 const leader = computed(() => members.value.find((member) => member.id === team.value?.leadUserId))
 
@@ -55,8 +61,8 @@ watch(() => site.value?.teamId, (teamId) => {
   <div class="mx-auto w-full max-w-[1280px]">
     <PageHeader>
       <template #title>{{ mission?.title ?? 'Détail de la mission' }}</template>
-      <template #description>Sites de votre périmètre, leurs équipes, leurs agents et leurs pointages.</template>
-      <template #actions><v-btn variant="outlined" prepend-icon="mdi-arrow-left" :to="{ name: 'supervisor-missions' }">Retour aux missions</v-btn><v-btn v-if="mission" variant="tonal" color="primary" prepend-icon="mdi-chart-box-outline" @click="overviewDialog = true">Vue d’ensemble</v-btn></template>
+      <template #description>{{ isGeneralSupervisor ? 'Sites de la mission, leurs équipes, leurs agents et leurs pointages, en lecture seule.' : 'Sites de votre périmètre, leurs équipes, leurs agents et leurs pointages.' }}</template>
+      <template #actions><v-btn variant="outlined" prepend-icon="mdi-arrow-left" :to="{ name: listRoute }">Retour aux missions</v-btn><v-btn v-if="mission" variant="tonal" color="primary" prepend-icon="mdi-chart-box-outline" @click="overviewDialog = true">Vue d’ensemble</v-btn></template>
     </PageHeader>
 
     <v-progress-linear v-if="isLoading && !hasLoaded" indeterminate color="primary" />
@@ -70,7 +76,8 @@ watch(() => site.value?.teamId, (teamId) => {
           <div><p class="text-xs text-[#848484]">Référence</p><p class="mt-1 font-semibold">{{ mission.code }}</p></div>
           <div><p class="text-xs text-[#848484]">Début prévisionnel</p><p class="mt-1 font-medium">{{ formatDate(mission.startAt) }}</p></div>
           <div><p class="text-xs text-[#848484]">Fin prévisionnelle</p><p class="mt-1 font-medium">{{ formatDate(mission.endAt) }}</p></div>
-          <div><p class="text-xs text-[#848484]">Mes sites</p><p class="mt-1 font-medium">{{ sites.length }}</p></div>
+          <div><p class="text-xs text-[#848484]">{{ isGeneralSupervisor ? 'Sites' : 'Mes sites' }}</p><p class="mt-1 font-medium">{{ sites.length }}</p></div>
+          <div v-if="isGeneralSupervisor"><p class="text-xs text-[#848484]">Zone</p><p class="mt-1 font-medium">{{ zoneStore.findZone(mission.zoneId)?.name ?? 'Non renseignée' }}</p></div>
           <div class="sm:col-span-2 lg:col-span-4"><p class="text-xs text-[#848484]">Description</p><p class="mt-1 text-sm leading-6">{{ mission.notes || 'Aucune description.' }}</p></div>
         </v-card-text>
       </v-card>
@@ -121,7 +128,7 @@ watch(() => site.value?.teamId, (teamId) => {
         </div>
       </template>
       <MissionOverviewDialog v-model="overviewDialog" :mission-id="mission.id" :mission-title="mission.title" />
-      <AttendanceTable v-if="sites.length" :sites="sites" can-decide can-adjust :can-check="canTriggerCheck" :team-name="teamName" />
+      <AttendanceTable v-if="sites.length" :sites="sites" :can-decide="!isGeneralSupervisor" :can-adjust="!isGeneralSupervisor" :can-check="canTriggerCheck" :team-name="teamName" />
     </div>
   </div>
 </template>

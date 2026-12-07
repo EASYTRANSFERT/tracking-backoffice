@@ -15,7 +15,7 @@ describe('user role', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('never offers the administrator role', () => {
-    expect(assignableRoleOptions.map((option) => option.value)).toEqual(['supervisor', 'teamLeader', 'agent'])
+    expect(assignableRoleOptions.map((option) => option.value)).toEqual(['supervisor', 'generalSupervisor', 'teamLeader', 'agent'])
   })
 
   it('translates the role refusals', () => {

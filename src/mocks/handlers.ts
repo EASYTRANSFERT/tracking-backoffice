@@ -8,7 +8,8 @@ import type { ApiProblemDetails } from '@/types/api'
 import type { AssignTenantPlanRequest, CreateOfferRequest, CreateTenantRequest, OfferResponse, SuspendTenantRequest, TenantResponse, UpdateTenantRequest } from '@/types/platform'
 import type { ApiMissionStatus, AssignMissionSitesRequest, AssignMissionSupervisorRequest, CreateMissionRequest, MissionResponse, UpdateMissionRequest } from '@/types/mission'
 import type { CreateSiteRequest, SiteResponse, UpdateSiteRequest } from '@/types/site'
-import type { AssignmentImportRejection, AssignmentResponse, CreateAssignmentsRequest, UpdateAssignmentRequest } from '@/types/assignment'
+import { geometryProblem } from '@/utils/site-geometry'
+import type { AssignmentImportRejection, AssignmentResponse, CreateAssignmentsRequest, ReassignAssignmentRequest, UpdateAssignmentRequest } from '@/types/assignment'
 import { addDays, startOfWeek, toDayKey } from '@/Components/sites/site-schedule'
 import type { AuditLogResponse } from '@/types/audit'
 import type { AssignmentExportRequest, ExportDownloadResponse, ExportResponse } from '@/types/export'
@@ -20,7 +21,9 @@ import { checkScheduleHandlers } from '@/mocks/check-schedule-handlers'
 import { demoRequestHandlers } from '@/mocks/demo-request-handlers'
 import { missionOverviewHandlers } from '@/mocks/mission-overview-handlers'
 import { periodHandlers } from '@/mocks/period-handlers'
+import { permissionHandlers } from '@/mocks/permission-handlers'
 import { periodTotalsHandlers } from '@/mocks/period-totals-handlers'
+import { createZoneMock, mockMissionZoneIds } from '@/mocks/zone-handlers'
 import type { AssignTeamLeadRequest, CreateTeamRequest, TeamMembersRequest, TeamResponse, UpdateTeamRequest } from '@/types/team'
 import type { CreateTenantUserRequest, CreateUserRequest, UpdatePasswordRequest, UpdateUserRequest, UserResponse } from '@/types/user'
 
@@ -66,6 +69,7 @@ const missions: MissionResponse[] = mockMissions.map((mission) => ({
   endAt: mission.endAt ? new Date(mission.endAt).toISOString() : undefined,
   status: missionStatusToApi[mission.status],
   supervisorUserId: mission.supervisorId ?? null,
+  zoneId: mockMissionZoneIds[mission.id] ?? null,
   openedAt: mission.status === 'ongoing' ? new Date(mission.startAt!).toISOString() : undefined,
   closedAt: ['completed', 'cancelled'].includes(mission.status) ? new Date(mission.endAt!).toISOString() : undefined,
   createdAt: '2026-09-01T08:00:00.000Z',
@@ -73,7 +77,8 @@ const missions: MissionResponse[] = mockMissions.map((mission) => ({
 }))
 const users: UserResponse[] = [
   ...mockAuthUsers
-    .filter((entry) => entry.user.roles.includes('OPERATOR'))
+    // Comptes sans équivalent dans les données de l'entreprise : opérateur et superviseurs généraux.
+    .filter((entry) => entry.user.roles.includes('OPERATOR') || entry.user.roles.includes('GENERAL_SUPERVISOR'))
     .map((entry) => structuredClone(entry.user)),
   ...mockEnterpriseUsers.map((user) => ({
     id: user.id, matricule: user.employeeNumber, names: `${user.firstName} ${user.lastName}`,
@@ -90,6 +95,7 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
   missionId: mockMissions.find((mission) => mission.siteId === site.id)?.id ?? mockMissions[0]!.id,
   name: site.name,
   address: site.address,
+  kind: 'AREA' as const,
   // Petit triangle autour de la position du site fictif.
   area: [[0, 0], [0.0006, 0.0004], [0.0002, 0.0011]].map(([lat, lng]) => ({
     latitude: Number((Number(site.latitude ?? 7.6899) + lat!).toFixed(6)),
@@ -97,12 +103,18 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
   })),
   radiusM: site.radiusM ?? 100,
   managerId: site.managerId,
-  // Une équipe par site fictif : Vridi pour l'équipe Nord, Yopougon pour l'équipe Sud.
-  teamId: ({ 'site-1': 'team-1', 'site-2': 'team-2' } as Record<string, string>)[site.id],
+  // Vridi et Bouaké pour l'équipe Nord (destination d'une réaffectation), Yopougon pour l'équipe Sud.
+  teamId: ({ 'site-1': 'team-1', 'site-2': 'team-2', 'site-3': 'team-1' } as Record<string, string>)[site.id],
   status: 'ACTIVE',
   createdAt: site.createdAt,
   updatedAt: site.createdAt,
 }))
+// Tronçon fictif : une voie à balayer, du départ à l'arrivée.
+sites.push({
+  id: 'site-section-1', missionId: mockMissions[0]!.id, name: 'Voie Siporex', address: 'Yopougon', kind: 'SECTION',
+  path: [[5.3401, -4.0712], [5.3409, -4.0698], [5.3416, -4.0681]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
+  radiusM: 100, managerId: 'user-2', teamId: 'team-2', status: 'ACTIVE', createdAt: '2026-09-05T08:00:00Z', updatedAt: '2026-09-05T08:00:00Z',
+})
 // QR factice (PNG 1×1) : le vrai visuel est produit par l'API.
 const mockQrImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
@@ -128,7 +140,8 @@ const auditLogs: AuditLogResponse[] = Array.from({ length: 140 }, (_, index) => 
   return {
     id: `aud_mock_${String(index + 1).padStart(3, '0')}`,
     tenantId: tenants[index % 3 === 0 ? 1 % tenants.length : 0]!.id,
-    actorId: index % 9 === 8 ? null : ['user-1', 'user-2'][index % 2],
+    // Administrateur, superviseur, et les chefs des équipes Nord (Cocody) et Sud (Yopougon).
+    actorId: index % 9 === 8 ? null : ['user-1', 'user-2', 'user-3', 'user-7'][index % 4],
     deviceId: index % 7 === 3 ? devices[0]!.id : null,
     outcome: index % 11 === 5 ? 'FAILURE' : 'SUCCESS',
     requestId: `req_mock_${index + 1}`,
@@ -205,9 +218,18 @@ const generatedMatricule = () => `GEN-${String(Date.now()).slice(-6)}`
 
 const isActiveSupervisor = (userId?: string) => users.some((user) => user.id === userId && user.status === 'ACTIVE' && user.roles.includes('SUPERVISOR'))
 
+// Zones et périmètre du superviseur général (missions, sites et journal filtrés par l'« API »).
+const zoneMock = createZoneMock({ users: () => users, missions: () => missions, sites: () => sites, teams: () => teams })
+
 function problem(status: number, code: string, detail: string): HttpResponse<DefaultBodyType> {
   const body: ApiProblemDetails = { title: code, status, detail, code }
   return HttpResponse.json(body, { status, headers: { 'Content-Type': 'application/problem+json' } })
+}
+
+/** 400 VALIDATION_FAILED sur la géométrie d'un site : le champ en faute est dans `extensions.field`. */
+function geometryFailure(failure: { field: 'area' | 'path'; detail: string }) {
+  const body = { title: 'VALIDATION_FAILED', status: 400, detail: failure.detail, code: 'VALIDATION_FAILED', extensions: { field: failure.field } }
+  return HttpResponse.json(body, { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
 }
 
 function page<T>(request: Request, items: T[]) {
@@ -237,9 +259,12 @@ export const handlers = [
   ...adjustmentHandlers(api, problem, () => sessions),
   ...checkScheduleHandlers(api, problem),
   ...demoRequestHandlers(api, problem, page),
+  ...zoneMock.handlers(api, problem, page),
+  ...permissionHandlers(api, problem, page, () => users),
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams
-    const filtered = sites.filter((site) => (['status', 'missionId', 'teamId', 'managerId'] as const)
+    const inScope = zoneMock.siteScope(request)
+    const filtered = sites.filter((site) => (!inScope || inScope(site)) && (['status', 'missionId', 'teamId', 'managerId'] as const)
       .every((key) => !params.get(key) || site[key] === params.get(key)))
     return HttpResponse.json(page(request, filtered))
   }),
@@ -249,12 +274,16 @@ export const handlers = [
   }),
   http.post(api('/sites'), async ({ request }) => {
     const payload = (await request.json()) as CreateSiteRequest
-    if (!payload.area || payload.area.length < 3) return problem(400, 'VALIDATION_FAILED', 'Le contour du site doit compter au moins 3 points.')
+    const kind = payload.kind ?? 'AREA'
+    if (kind !== 'AREA' && kind !== 'SECTION') return problem(400, 'VALIDATION_FAILED', 'Le type de site doit être AREA ou SECTION.')
+    const failure = geometryProblem(kind, payload)
+    if (failure) return geometryFailure(failure)
     if (!payload.address && !payload.locationDescription) return problem(400, 'VALIDATION_FAILED', 'Renseignez l’adresse ou la description de l’emplacement.')
     const timestamp = now()
     const site: SiteResponse = {
       id: `sit_${Date.now()}`, missionId: payload.missionId, teamId: payload.teamId, name: payload.name,
-      address: payload.address, locationDescription: payload.locationDescription, area: payload.area,
+      address: payload.address, locationDescription: payload.locationDescription, kind,
+      ...(kind === 'SECTION' ? { path: payload.path } : { area: payload.area }),
       radiusM: payload.toleranceRadius ?? 100, managerId: payload.responsibleId, status: 'ACTIVE', createdAt: timestamp, updatedAt: timestamp,
     }
     sites.unshift(site)
@@ -264,7 +293,11 @@ export const handlers = [
     const site = sites.find((item) => item.id === String(params.id))
     if (!site) return problem(404, 'NOT_FOUND', 'Site introuvable.')
     if (site.status === 'ARCHIVED') return problem(409, 'SITE_ARCHIVED', 'Ce site est archivé.')
-    const { responsibleId, toleranceRadius, ...payload } = (await request.json()) as UpdateSiteRequest
+    const body = (await request.json()) as UpdateSiteRequest & { kind?: unknown }
+    if (body.kind !== undefined) return problem(400, 'VALIDATION_FAILED', 'Le type d’un site ne se modifie pas.')
+    const failure = geometryProblem(site.kind ?? 'AREA', body, 'update')
+    if (failure) return geometryFailure(failure)
+    const { responsibleId, toleranceRadius, ...payload } = body
     if (payload.missionId && site.missionId && payload.missionId !== site.missionId) return problem(409, 'CONFLICT', 'Ce site est déjà rattaché à une mission.')
     Object.assign(site, payload, { updatedAt: now() })
     if (responsibleId) site.managerId = responsibleId
@@ -295,7 +328,8 @@ export const handlers = [
     if ((from && Number.isNaN(Date.parse(from))) || (to && Number.isNaN(Date.parse(to))) || (from && to && from > to)) {
       return problem(400, 'VALIDATION_FAILED', 'Dates invalides ou début après fin.')
     }
-    const filtered = auditLogs.filter((log) => (['tenantId', 'action', 'target', 'actorId', 'outcome'] as const)
+    const inScope = zoneMock.auditScope(request)
+    const filtered = auditLogs.filter((log) => (!inScope || inScope(log)) && (['tenantId', 'action', 'target', 'actorId', 'outcome'] as const)
       .every((key) => !params.get(key) || log[key] === params.get(key))
       && (!from || log.at >= from) && (!to || log.at <= to))
     return HttpResponse.json(page(request, filtered))
@@ -330,7 +364,7 @@ export const handlers = [
     const user = users.find((item) => item.id === String(params.id))
     if (!user) return problem(404, 'NOT_FOUND', 'Utilisateur introuvable.')
     const { roles } = (await request.json()) as { roles?: UserResponse['roles'] }
-    if (!roles?.length || roles.some((role) => !['SUPERVISOR', 'TEAM_LEAD', 'AGENT'].includes(role))) return problem(403, 'ROLE_NOT_ASSIGNABLE', 'Ce rôle n’est pas attribuable.')
+    if (!roles?.length || roles.some((role) => !['SUPERVISOR', 'GENERAL_SUPERVISOR', 'TEAM_LEAD', 'AGENT'].includes(role))) return problem(403, 'ROLE_NOT_ASSIGNABLE', 'Ce rôle n’est pas attribuable.')
     if (user.roles.includes('ADMIN')) return problem(409, 'LAST_ADMIN_REQUIRED', 'L’entreprise doit garder un administrateur.')
     Object.assign(user, { roles, updatedAt: now() })
     return HttpResponse.json(user)
@@ -491,6 +525,48 @@ export const handlers = [
     })
     return HttpResponse.json(assignment)
   }),
+  // Réaffectation : l'ancien créneau est annulé (pas encore commencé) ou raccourci à la prise d'effet, le nouveau prend la suite.
+  http.post(api('/assignments/:id/reassign'), async ({ params, request }) => {
+    const assignment = assignments.find((item) => item.id === String(params.id))
+    if (!assignment) return problem(404, 'NOT_FOUND', 'Créneau introuvable.')
+    if (assignment.status === 'CANCELLED') return problem(409, 'ASSIGNMENT_CANCELLED', 'Ce créneau est annulé.')
+    const payload = (await request.json()) as ReassignAssignmentRequest
+    const reason = payload.reason?.trim() ?? ''
+    if (reason.length < 3 || reason.length > 300) return problem(400, 'VALIDATION_FAILED', 'Le motif doit compter entre 3 et 300 caractères.')
+    if (payload.siteId === assignment.siteId) return problem(409, 'ASSIGNMENT_REASSIGNMENT_INVALID', 'Choisissez un autre site que celui du créneau.')
+    const site = checkSiteForPlanning(payload.siteId)
+    if (site instanceof Response) return site
+    const agentTeamId = users.find((item) => item.id === assignment.userId)?.teamId
+    // Détachement : le site peut être celui d'une autre équipe, mais un chef d'équipe reste à son équipe.
+    const detachedFromTeamId = payload.detach && agentTeamId && agentTeamId !== site.teamId ? agentTeamId : undefined
+    if (agentTeamId !== site.teamId && !payload.detach) {
+      return assignmentProblem(409, 'ASSIGNMENT_AGENT_NOT_IN_SITE_TEAM', 'Cet agent n’appartient pas à l’équipe du site.', { userId: assignment.userId })
+    }
+    if (detachedFromTeamId && teams.find((team) => team.id === detachedFromTeamId)?.leadUserId === assignment.userId) {
+      return assignmentProblem(409, 'ASSIGNMENT_LEAD_STILL_NEEDED', 'Cet agent est le chef de son équipe : désignez un autre chef avant de le détacher.', { userId: assignment.userId })
+    }
+    const startMs = new Date(assignment.startAt).getTime()
+    const endMs = new Date(assignment.endAt).getTime()
+    const effectiveMs = payload.effectiveAt ? new Date(payload.effectiveAt).getTime() : Math.max(Date.now(), startMs)
+    if (!Number.isFinite(effectiveMs) || effectiveMs >= endMs) return problem(409, 'ASSIGNMENT_REASSIGNMENT_INVALID', 'La prise d’effet doit précéder la fin du créneau.')
+    const effectiveAt = new Date(Math.max(effectiveMs, startMs)).toISOString()
+    const slot = { startAt: effectiveAt, endAt: assignment.endAt }
+    if (assignments.some((item) => item.id !== assignment.id && item.userId === assignment.userId && item.status === 'PLANNED' && overlaps(item, slot))) {
+      return assignmentProblem(409, 'ASSIGNMENT_OVERLAP', 'Cet agent a déjà un créneau sur cette plage.', { userId: assignment.userId })
+    }
+    const timestamp = now()
+    const next: AssignmentResponse = {
+      id: `asg_mock_${Date.now()}`, userId: assignment.userId, siteId: site.id, ...slot,
+      day: toDayKey(new Date(effectiveAt)), durationMin: (endMs - new Date(effectiveAt).getTime()) / 60_000, status: 'PLANNED',
+      reassignedFromId: assignment.id, reassignmentReason: reason, reassignedAt: effectiveAt, createdAt: timestamp, updatedAt: timestamp,
+      ...(detachedFromTeamId ? { detachedFromTeamId } : {}),
+    }
+    const trace = { reassignedToId: next.id, reassignmentReason: reason, reassignedAt: effectiveAt, updatedAt: timestamp }
+    if (effectiveMs <= startMs) Object.assign(assignment, { status: 'CANCELLED' }, trace)
+    else Object.assign(assignment, { endAt: effectiveAt, durationMin: (effectiveMs - startMs) / 60_000 }, trace)
+    assignments.push(next)
+    return HttpResponse.json({ previous: assignment, next })
+  }),
   http.post(api('/assignments/:id/cancel'), ({ params }) => {
     const assignment = assignments.find((item) => item.id === String(params.id))
     if (!assignment) return problem(404, 'NOT_FOUND', 'Créneau introuvable.')
@@ -551,7 +627,9 @@ export const handlers = [
   http.post(api('/auth/refresh'), async ({ request }) => {
     const payload = (await request.json()) as RefreshRequest
     if (!payload.refreshToken.startsWith('mock-refresh-token')) return problem(401, 'REFRESH_TOKEN_INVALID', 'Le jeton de renouvellement est invalide.')
-    return HttpResponse.json<SessionResponse>({ accessToken: `mock-access-token-${Date.now()}`, refreshToken: `mock-refresh-token-${Date.now()}`, tokenType: 'Bearer', expiresIn: 900 })
+    // Le compte reste lisible dans le jeton renouvelé : les handlers en déduisent le périmètre de l'appelant.
+    const userId = payload.refreshToken.replace(/^mock-refresh-token-/, '').replace(/~\d+$/, '')
+    return HttpResponse.json<SessionResponse>({ accessToken: `mock-access-token-${userId}`, refreshToken: `mock-refresh-token-${userId}~${Date.now()}`, tokenType: 'Bearer', expiresIn: 900 })
   }),
   http.post(api('/auth/logout'), () => new HttpResponse(null, { status: 204 })),
   // Lien d'invitation fictif : tout jeton est accepté, sauf « expire » pour voir le refus.
@@ -752,16 +830,20 @@ export const handlers = [
 
   http.get(api('/missions'), ({ request }) => {
     const status = new URL(request.url).searchParams.get('status')
-    const filtered = status ? missions.filter((mission) => mission.status === status) : missions
+    const inScope = zoneMock.missionScope(request)
+    const filtered = missions.filter((mission) => (!status || mission.status === status) && (!inScope || inScope(mission)))
     return HttpResponse.json(page(request, filtered))
   }),
-  http.get(api('/missions/:id'), ({ params }) => {
-    const mission = missions.find((item) => item.id === String(params.id))
+  http.get(api('/missions/:id'), ({ params, request }) => {
+    const inScope = zoneMock.missionScope(request)
+    const mission = missions.find((item) => item.id === String(params.id) && (!inScope || inScope(item)))
     return mission ? HttpResponse.json(mission) : problem(404, 'NOT_FOUND', "La mission demandée n’existe pas.")
   }),
   http.post(api('/missions'), async ({ request }) => {
     const payload = (await request.json()) as CreateMissionRequest
     if (!isActiveSupervisor(payload.supervisorUserId)) return problem(409, 'MISSION_SUPERVISOR_INVALID', 'Le superviseur doit être un compte SUPERVISOR actif.')
+    const zoneError = zoneMock.zoneProblem(payload.zoneId, problem)
+    if (zoneError) return zoneError
     const timestamp = now()
     const mission: MissionResponse = {
       id: `mission-${Date.now()}`,
@@ -769,6 +851,7 @@ export const handlers = [
       code: `MIS-${new Date().getFullYear()}-${String(missions.length + 1).padStart(3, '0')}`,
       name: payload.name,
       supervisorUserId: payload.supervisorUserId,
+      zoneId: payload.zoneId ?? null,
       description: payload.description,
       startAt: payload.startAt,
       endAt: payload.endAt,
@@ -784,6 +867,8 @@ export const handlers = [
     if (!mission) return problem(404, 'NOT_FOUND', "La mission demandée n’existe pas.")
     const payload = (await request.json()) as UpdateMissionRequest
     if (payload.supervisorUserId && !isActiveSupervisor(payload.supervisorUserId)) return problem(409, 'MISSION_SUPERVISOR_INVALID', 'Le superviseur doit être un compte SUPERVISOR actif.')
+    const zoneError = payload.zoneId !== mission.zoneId ? zoneMock.zoneProblem(payload.zoneId, problem) : undefined
+    if (zoneError) return zoneError
     Object.assign(mission, payload, { updatedAt: now() })
     return HttpResponse.json(mission)
   }),

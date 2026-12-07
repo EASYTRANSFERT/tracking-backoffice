@@ -7,6 +7,7 @@ import { teamService } from '@/Services/team.service'
 import { mapMission, mapSite, mapTeam } from '@/stores/mappers'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useAuthStore } from '@/stores/auth.store'
+import { useZoneStore } from '@/stores/zone.store'
 
 import { listAllPages } from '@/utils/pagination'
 import type { EnterpriseUser, Mission, Site, Team } from '@/types/administrator'
@@ -16,6 +17,9 @@ import type { EnterpriseUser, Mission, Site, Team } from '@/types/administrator'
  * Ses missions : celles qui lui sont attribuées (mission.supervisorUserId).
  * Ses sites : ceux que GET /sites lui renvoie (l'API le borne à son périmètre) ;
  * dans une mission, il ne voit que ceux-là.
+ *
+ * Sert aussi le superviseur général : ses missions sont celles que GET /missions lui renvoie
+ * (l'API les borne aux zones où il est désigné), ses sites ceux de ces missions.
  */
 export const useSupervisorStore = defineStore('supervisor', () => {
   const authStore = useAuthStore()
@@ -47,6 +51,10 @@ export const useSupervisorStore = defineStore('supervisor', () => {
 
     isLoading.value = true
     try {
+      if (authStore.activeRole === 'generalSupervisor') {
+        await loadZoneScope()
+        return
+      }
       const [allMissions, visibleSites] = await Promise.all([listAllMissions(), siteService.list({ limit: 200 })])
       sites.value = visibleSites.items.map((site) => mapSite(site))
 
@@ -61,6 +69,26 @@ export const useSupervisorStore = defineStore('supervisor', () => {
     } finally {
       isLoading.value = false
     }
+  }
+
+  /**
+   * Superviseur général : l'API filtre déjà missions et zones. Par prudence, une mission rattachée à une zone
+   * archivée ou qui n'est pas la sienne est écartée (une zone archivée ne lui montre plus rien).
+   */
+  async function loadZoneScope() {
+    const zoneStore = useZoneStore()
+    const [allMissions, allSites, zonesLoaded] = await Promise.all([
+      listAllMissions(),
+      listAllPages((page) => siteService.list(page)),
+      zoneStore.loadZones(true).then(() => true, () => false),
+    ])
+    const activeZoneIds = new Set(zoneStore.activeZones.map((zone) => zone.id))
+    missions.value = allMissions
+      .filter((mission) => !zonesLoaded || !mission.zoneId || activeZoneIds.has(mission.zoneId))
+      .sort((a, b) => (b.startAt ?? '').localeCompare(a.startAt ?? ''))
+    const missionIds = new Set(missions.value.map((mission) => mission.id))
+    sites.value = allSites.map((site) => mapSite(site)).filter((site) => site.missionId && missionIds.has(site.missionId))
+    hasLoaded.value = true
   }
 
   async function listAllMissions(): Promise<Mission[]> {

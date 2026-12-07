@@ -6,20 +6,23 @@ import AppStepperLayout from '@/Components/common/AppStepperLayout.vue'
 import AppSummaryList from '@/Components/common/AppSummaryList.vue'
 import SitePerimeterFields from '@/Components/sites/SitePerimeterFields.vue'
 import SitePerimeterMap from '@/Components/sites/SitePerimeterMap.vue'
-import { SITE_POINT_COUNT } from '@/Components/sites/site-map'
 import { isFormValid, useStepper, type StepItem } from '@/composables/useStepper'
+import { hasEnoughPoints, SITE_KIND_LABELS, SITE_POINT_LIMITS, toleranceLabel } from '@/utils/site-geometry'
 import type { EnterpriseUser, Mission, Site, SiteInput, SitePoint, Team } from '@/types/administrator'
+import type { SiteKind } from '@/types/site'
 
 const props = defineProps<{
   site?: Site; managers: EnterpriseUser[]; missions: Mission[]; teams: Team[]; loading?: boolean; defaultMissionId?: string
   /** Vrai une fois le site créé : la dernière étape (QR code, slot `created`) s'affiche. */
   created?: boolean
+  /** Refus du contour ou du tracé par l'API (400, champ `area` ou `path`) : affiché sous la carte. */
+  geometryError?: string | null
 }>()
 const emit = defineEmits<{ submit: [payload: SiteInput]; cancel: []; dirtyChange: [dirty: boolean] }>()
 
 const steps: StepItem[] = [
   { title: 'Informations', subtitle: 'Nom et emplacement', description: 'Nom du site, adresse et description de l’emplacement', icon: 'mdi-map-marker-plus-outline' },
-  { title: 'Périmètre', subtitle: 'Zone de pointage', description: 'Trois points au minimum délimitant la zone de présence autorisée', icon: 'mdi-crosshairs-gps' },
+  { title: 'Périmètre', subtitle: 'Zone de pointage', description: 'Zone délimitée par un contour, ou tronçon tracé du départ à l’arrivée', icon: 'mdi-crosshairs-gps' },
   { title: 'Encadrement', subtitle: 'Mission, superviseur, équipe', description: 'Qui suit le site et quelle équipe y travaille', icon: 'mdi-account-hard-hat-outline' },
   { title: 'Récapitulatif', subtitle: 'Vérification', description: 'Vérifiez les informations avant d’enregistrer', icon: 'mdi-clipboard-check-outline' },
 ]
@@ -36,9 +39,27 @@ const data = reactive<SiteInput>({
   latitude: props.site?.latitude ?? '', longitude: props.site?.longitude ?? '',
   missionId: props.site?.missionId ?? props.defaultMissionId ?? undefined, managerId: props.site?.managerId ?? undefined,
   teamId: props.site?.teamId ?? undefined, radiusM: props.site?.radiusM,
+  // Rétrocompatibilité : un site sans type est une zone. Le type ne se modifie plus après la création.
+  kind: props.site?.kind ?? 'AREA',
 })
-const points = ref<(SitePoint | null)[]>(Array.from({ length: Math.max(SITE_POINT_COUNT, props.site?.points?.length ?? 0) }, (_, index) => props.site?.points?.[index] ?? null))
+const kind = computed<SiteKind>(() => data.kind ?? 'AREA')
+const kindItems = (['AREA', 'SECTION'] as const).map((value) => ({ value, title: value === 'AREA' ? 'Classique (zone)' : 'Tronçon', icon: value === 'AREA' ? 'mdi-vector-triangle' : 'mdi-vector-polyline' }))
+// Zone : emplacements de points à remplir (3 au départ). Tronçon : les points placés, dans l'ordre du tracé.
+const initialSlots = (value: SiteKind, placed: SitePoint[]) => value === 'SECTION'
+  ? [...placed]
+  : Array.from({ length: Math.max(SITE_POINT_LIMITS.AREA.min, placed.length) }, (_, index) => placed[index] ?? null)
+const points = ref<(SitePoint | null)[]>(initialSlots(kind.value, props.site?.points ?? []))
 const placedPoints = computed(() => points.value.filter((point): point is SitePoint => Boolean(point)))
+const hasEnough = computed(() => hasEnoughPoints(kind.value, placedPoints.value.length))
+// Changer de type en création garde les points déjà placés.
+watch(kind, (value) => { points.value = initialSlots(value, placedPoints.value) })
+// L'erreur de l'API sur la géométrie reste affichée jusqu'à ce que le tracé change.
+const apiGeometryError = ref<string | null>(null)
+watch(() => props.geometryError, (error) => {
+  apiGeometryError.value = error ?? null
+  if (error) goTo(1)
+})
+watch(points, () => { apiGeometryError.value = null }, { deep: true })
 const required = (value: string) => Boolean(String(value ?? '').trim()) || 'Ce champ est obligatoire'
 const requiredChoice = (value?: string) => Boolean(value) || 'Ce champ est obligatoire'
 // L'API refuse un site sans adresse ni description de l'emplacement.
@@ -62,13 +83,14 @@ const summary = computed(() => {
   const team = props.teams.find((item) => item.id === data.teamId)
   return [
     { label: 'Nom', value: data.name },
+    { label: 'Type', value: kind.value === 'SECTION' ? 'Tronçon' : 'Classique (zone)' },
     { label: 'Ville', value: data.city || '—' },
     { label: 'Adresse', value: data.address || '—', wide: true },
     { label: 'Description de l’emplacement', value: data.locationDescription || '—', wide: true },
     { label: 'Mission', value: mission ? missionTitle(mission) : 'Aucune mission' },
     { label: 'Superviseur du site', value: nameOr(manager, '—') },
     { label: 'Équipe', value: team?.name ?? 'Aucune équipe' },
-    { label: 'Rayon de tolérance', value: data.radiusM ? `${data.radiusM} m` : 'Rayon par défaut de l’entreprise' },
+    { label: toleranceLabel(kind.value).replace(' (m)', ''), value: data.radiusM ? `${data.radiusM} m` : 'Rayon par défaut de l’entreprise' },
   ]
 })
 
@@ -80,9 +102,9 @@ function cancel() {
   emit('cancel')
 }
 async function submit() {
-  if (!(await validateAll())) return
+  if (!hasEnough.value || !(await validateAll())) return
   emit('dirtyChange', false)
-  emit('submit', { ...data, radiusM: data.radiusM ? Number(data.radiusM) : undefined, points: placedPoints.value })
+  emit('submit', { ...data, kind: kind.value, radiusM: data.radiusM ? Number(data.radiusM) : undefined, points: placedPoints.value })
 }
 </script>
 
@@ -98,7 +120,21 @@ async function submit() {
           <v-textarea v-model="data.locationDescription" label="Description de l’emplacement" placeholder="Ex. : entrée principale, près de la réception" persistent-placeholder rows="2" auto-grow counter="500" maxlength="500" class="md:col-span-2" :rules="[addressOrDescription]" />
         </v-card-text>
       </v-form>
-      <SitePerimeterFields v-show="current === 1" ref="perimeterFields" v-model:points="points" v-model:radius-m="data.radiusM" :active="current === 1" @first-address="setFirstAddress" />
+      <SitePerimeterFields v-show="current === 1" ref="perimeterFields" v-model:points="points" v-model:radius-m="data.radiusM" :kind="kind" :api-error="apiGeometryError" :active="current === 1" @first-address="setFirstAddress">
+        <template #kind>
+          <div v-if="site" class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-[#747985]">Type de site</span>
+            <v-chip :prepend-icon="kind === 'SECTION' ? 'mdi-vector-polyline' : 'mdi-vector-triangle'" color="primary" variant="tonal" size="small">{{ SITE_KIND_LABELS[kind] }}</v-chip>
+            <span class="text-xs text-[#747985]">Le type d’un site ne se modifie pas.</span>
+          </div>
+          <div v-else class="space-y-2">
+            <p class="text-sm font-medium text-[#292d38]">Type de site</p>
+            <v-btn-toggle v-model="data.kind" mandatory color="primary" variant="outlined" divided aria-label="Type de site">
+              <v-btn v-for="item in kindItems" :key="item.value" :value="item.value" :prepend-icon="item.icon">{{ item.title }}</v-btn>
+            </v-btn-toggle>
+          </div>
+        </template>
+      </SitePerimeterFields>
       <v-form v-show="current === 2" ref="governanceForm" @submit.prevent="next">
         <v-card-text class="grid gap-x-5 gap-y-2 px-6 py-6 md:grid-cols-2">
           <v-select v-model="data.managerId" label="Superviseur du site*" class="md:col-span-2" :items="managers" :item-title="fullName" item-value="id" placeholder="Dérouler la liste" :rules="[requiredChoice]">
@@ -113,8 +149,8 @@ async function submit() {
       <v-card-text v-if="current === 3" class="space-y-6 px-6 py-6">
         <AppSummaryList :items="summary" />
         <div class="space-y-2">
-          <p class="text-xs text-[#848484]">Périmètre ({{ placedPoints.length }} points)</p>
-          <SitePerimeterMap :points="points" />
+          <p class="text-xs text-[#848484]">{{ kind === 'SECTION' ? 'Tracé du tronçon' : 'Périmètre' }} ({{ placedPoints.length }} points)</p>
+          <SitePerimeterMap :points="points" :kind="kind" :radius-m="data.radiusM" />
         </div>
       </v-card-text>
     </template>
@@ -124,7 +160,7 @@ async function submit() {
       <v-spacer class="hidden sm:block" />
       <v-btn v-if="!isFirst" variant="outlined" color="secondary" size="large" prepend-icon="mdi-arrow-left" :disabled="loading" @click="previous">Précédent</v-btn>
       <v-btn v-if="!isLast" color="primary" size="large" append-icon="mdi-arrow-right" @click="next">Suivant</v-btn>
-      <v-btn v-else color="primary" size="large" :loading="loading" prepend-icon="mdi-content-save-outline" @click="submit">{{ site ? 'Enregistrer les modifications' : 'Créer le site' }}</v-btn>
+      <v-btn v-else color="primary" size="large" :loading="loading" :disabled="!hasEnough" prepend-icon="mdi-content-save-outline" @click="submit">{{ site ? 'Enregistrer les modifications' : 'Créer le site' }}</v-btn>
     </template>
   </AppStepperLayout>
 </template>

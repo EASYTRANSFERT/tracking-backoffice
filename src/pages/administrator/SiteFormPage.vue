@@ -7,6 +7,8 @@ import QrCodeCard from '@/Components/sites/QrCodeCard.vue';
 import SiteForm from '@/Components/sites/SiteForm.vue';
 import { useSiteQrCode } from '@/composables/useSiteQrCode';
 import { getApiErrorMessage } from '@/utils/api-error';
+import { delegationErrorMessage } from '@/utils/permission-error'
+import { siteGeometryError } from '@/utils/site-geometry-error'
 import { useAdministratorStore } from '@/stores/administrator.store';
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store';
 import type { SiteInput } from '@/types/administrator'
@@ -51,6 +53,8 @@ const managers = computed(() => {
 const dirty = ref(false);
 const loading = ref(false);
 const initializing = ref(true)
+// Contour ou tracé refusé par l'API (400, champ `area` ou `path`) : affiché sous la carte du formulaire.
+const geometryError = ref<string | null>(null)
 
 onMounted(
   async () => {
@@ -73,6 +77,7 @@ onBeforeRouteLeave(async () => !dirty.value || await feedback.askConfirmation(
 }))
 async function submit(payload: SiteInput) {
   loading.value = true;
+  geometryError.value = null
   try {
     if (id.value) {
       const siteId = (await store.updateSite(id.value, payload)).id
@@ -86,7 +91,8 @@ async function submit(payload: SiteInput) {
     }
     } catch (error) {
       dirty.value = true;
-      feedback.error(getApiErrorMessage(error, 'Impossible d’enregistrer le site.'))
+      geometryError.value = siteGeometryError(error)
+      if (!geometryError.value) feedback.error(delegationErrorMessage(error, 'Impossible d’enregistrer le site.'))
       } finally { loading.value = false } }
 </script>
 <template>
@@ -106,6 +112,7 @@ async function submit(payload: SiteInput) {
                          :teams="teamOptions"
                          :default-mission-id="fromMissionId"
                          :loading="loading"
+                         :geometry-error="geometryError"
                          :created="Boolean(createdSite)" @submit="submit"
                          @cancel="router.back()" @dirty-change="dirty = $event">
           <template #created>

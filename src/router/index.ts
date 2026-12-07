@@ -111,7 +111,7 @@ const router = createRouter({
           component: () => import('@/pages/ChangePasswordPage.vue'),
           meta: {
             title: 'Changer le mot de passe',
-            allowedRoles: ['operator', 'administrator', 'supervisor'],
+            allowedRoles: ['operator', 'administrator', 'supervisor', 'generalSupervisor'],
           },
         },
         {
@@ -120,7 +120,7 @@ const router = createRouter({
           component: () => import('@/pages/SettingsPage.vue'),
           meta: {
             title: 'Paramètres',
-            allowedRoles: ['operator', 'administrator', 'supervisor'],
+            allowedRoles: ['operator', 'administrator', 'supervisor', 'generalSupervisor'],
           },
         },
       ],
@@ -257,6 +257,12 @@ const router = createRouter({
           meta: { title: 'Nouvelle mission', allowedRoles: ['administrator'], hasStepper: true },
         },
         {
+          path: 'zones',
+          name: 'admin-zones',
+          component: () => import('@/pages/administrator/ZonesPage.vue'),
+          meta: { title: 'Zones', allowedRoles: ['administrator'] },
+        },
+        {
           path: 'checks',
           name: 'admin-checks',
           component: () => import('@/pages/administrator/ChecksPage.vue'),
@@ -370,6 +376,87 @@ const router = createRouter({
           name: 'supervisor-settings',
           component: () => import('@/pages/SettingsPage.vue'),
           meta: { title: 'Paramètres', allowedRoles: ['supervisor'] },
+        },
+      ],
+    },
+    {
+      // Superviseur général : lecture seule, sur les missions des zones où il est désigné (filtrage fait par l'API).
+      path: '/general-supervisor',
+      component: () => import('@/Components/DashboardLayout.vue'),
+      meta: { requiresAuth: true, allowedRoles: ['generalSupervisor'] },
+      children: [
+        { path: '', redirect: { name: 'general-supervisor-missions' } },
+        {
+          path: 'missions',
+          name: 'general-supervisor-missions',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorMissionsPage.vue'),
+          meta: { title: 'Missions', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'missions/:missionId',
+          name: 'general-supervisor-mission-details',
+          component: () => import('@/pages/supervisor/SupervisorMissionDetailsPage.vue'),
+          meta: { title: 'Détail mission', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'sites',
+          name: 'general-supervisor-sites',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorSitesPage.vue'),
+          meta: { title: 'Sites', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'teams',
+          name: 'general-supervisor-teams',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorTeamsPage.vue'),
+          meta: { title: 'Équipes', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'planning',
+          name: 'general-supervisor-planning',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorPlanningPage.vue'),
+          meta: { title: 'Planning', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'sessions',
+          name: 'general-supervisor-sessions',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorSessionsPage.vue'),
+          meta: { title: 'Sessions', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'periods',
+          name: 'general-supervisor-periods',
+          component: () => import('@/pages/administrator/PeriodsPage.vue'),
+          meta: { title: 'Périodes', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'periods/:periodId',
+          name: 'general-supervisor-period-details',
+          component: () => import('@/pages/administrator/PeriodDetailsPage.vue'),
+          meta: { title: 'Détail de la période', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'checks',
+          name: 'general-supervisor-checks',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorChecksPage.vue'),
+          meta: { title: 'Contrôles', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'exports',
+          name: 'general-supervisor-exports',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorExportsPage.vue'),
+          meta: { title: 'Exports', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'activity',
+          name: 'general-supervisor-activity',
+          component: () => import('@/pages/AuditLogsPage.vue'),
+          meta: { title: 'Journal d’activité', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'settings',
+          name: 'general-supervisor-settings',
+          component: () => import('@/pages/SettingsPage.vue'),
+          meta: { title: 'Paramètres', allowedRoles: ['generalSupervisor'] },
         },
       ],
     },

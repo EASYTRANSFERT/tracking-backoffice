@@ -24,6 +24,9 @@ const administratorStore = useAdministratorStore()
 const feedback = useUiFeedbackStore()
 const { logs, page, pageSize, hasNext, hasPrevious, isLoading, seenActions, tenants } = storeToRefs(store)
 const isOperator = computed(() => authStore.activeRole === 'operator')
+// Superviseur général : « Journal d’activité », limité par l'API aux actions des missions de ses zones.
+const isGeneralSupervisor = computed(() => authStore.activeRole === 'generalSupervisor')
+const journalLoadError = computed(() => isGeneralSupervisor.value ? 'Impossible de charger le journal d’activité.' : 'Impossible de charger le journal d’audit.')
 
 /** Les filtres de la dernière visite sont repris : les dates ISO reviennent en jours locaux. */
 const isoToDay = (value?: string) => value ? toDayKey(new Date(value)) : null
@@ -84,13 +87,13 @@ function showError(error: unknown, fallback: string) {
 
 async function load() {
   if (periodError.value) return
-  try { await store.loadLogs(currentFilters()) } catch (error) { showError(error, 'Impossible de charger le journal d’audit.') }
+  try { await store.loadLogs(currentFilters()) } catch (error) { showError(error, journalLoadError.value) }
 }
 async function changePage(direction: 'next' | 'previous') {
   try { await (direction === 'next' ? store.nextPage() : store.previousPage()) } catch (error) { showError(error, 'Impossible de charger cette page.') }
 }
 async function changePageSize(size: number) {
-  try { await store.loadLogs(store.filters, size) } catch (error) { showError(error, 'Impossible de charger le journal d’audit.') }
+  try { await store.loadLogs(store.filters, size) } catch (error) { showError(error, journalLoadError.value) }
 }
 
 function resetFilters() {
@@ -122,16 +125,17 @@ if (!isOperator.value) {
 onMounted(() => {
   void load()
   if (isOperator.value) store.loadTenants().catch(() => feedback.warning('La liste des entreprises n’a pas pu être chargée.'))
-  else administratorStore.loadDirectory().catch(() => feedback.warning('Les noms des auteurs n’ont pas pu être chargés.'))
+  // Le superviseur général ne charge pas l'annuaire de l'entreprise : les auteurs proposés sont ceux de son journal.
+  else if (!isGeneralSupervisor.value) administratorStore.loadDirectory().catch(() => feedback.warning('Les noms des auteurs n’ont pas pu être chargés.'))
 })
 </script>
 
 <template>
   <div class="mx-auto w-full max-w-[1440px]">
     <PageHeader>
-      <template #title>Journal d’audit</template>
+      <template #title>{{ isGeneralSupervisor ? 'Journal d’activité' : 'Journal d’audit' }}</template>
       <template #description>
-        {{ isOperator ? 'Toutes les actions sensibles réalisées sur la plateforme, toutes entreprises.' : 'Toutes les actions sensibles réalisées dans votre entreprise.' }}
+        {{ isOperator ? 'Toutes les actions sensibles réalisées sur la plateforme, toutes entreprises.' : isGeneralSupervisor ? 'Les actions réalisées sur les missions de vos zones.' : 'Toutes les actions sensibles réalisées dans votre entreprise.' }}
         Les plus récentes d’abord.
       </template>
       <template #actions>

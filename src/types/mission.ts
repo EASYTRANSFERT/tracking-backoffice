@@ -10,6 +10,8 @@ export interface MissionResponse {
   status: ApiMissionStatus
   /** Superviseur de la mission. Absent du Swagger au 23/10 : facultatif tant que l'API ne le garantit pas. */
   supervisorUserId?: string | null
+  /** Zone de la mission : ses superviseurs généraux la suivent en lecture seule. */
+  zoneId?: string | null
   openedAt?: string
   closedAt?: string
   createdAt: string
@@ -23,9 +25,12 @@ export interface CreateMissionRequest {
   description?: string
   startAt?: string
   endAt?: string
+  /** Zone active (sinon 409 ZONE_ARCHIVED). */
+  zoneId?: string
 }
 
-export type UpdateMissionRequest = Partial<CreateMissionRequest>
+/** zoneId à null retire la mission de sa zone. */
+export type UpdateMissionRequest = Partial<Omit<CreateMissionRequest, 'zoneId'>> & { zoneId?: string | null }
 
 export interface AssignMissionSupervisorRequest {
   userId: string

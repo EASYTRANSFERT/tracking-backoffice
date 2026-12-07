@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AppStatusChip from '@/Components/AppStatusChip.vue'
@@ -24,15 +24,18 @@ const archiving = ref(false)
 const site = computed(() => store.getSiteById(route.params.siteId as string))
 const mission = computed(() => site.value?.missionId ? store.getMissionById(site.value.missionId) : undefined)
 
-onMounted(async () => {
+// Suivi du paramètre (et non au montage seulement) : un lien de réaffectation mène d'un site à un autre sans recréer la page.
+watch(() => route.params.siteId, async (siteId) => {
+  if (typeof siteId !== 'string') return
+  loading.value = true
   try {
-    await Promise.all([store.loadSite(route.params.siteId as string), store.loadDirectory(), store.loadMissions()])
+    await Promise.all([store.loadSite(siteId), store.loadDirectory(), store.loadMissions()])
   } catch (error) {
     feedback.error(getApiErrorMessage(error, 'Impossible de charger ce site.'))
   } finally {
     loading.value = false
   }
-})
+}, { immediate: true })
 
 async function archive() {
   if (!site.value) return
@@ -115,23 +118,26 @@ watch(() => site.value?.teamId, async (teamId) => {
               <v-icon icon="mdi-crosshairs-gps" color="primary" />
             </v-avatar>
             <div>
-              <h2 class="text-base font-bold">Périmètre autorisé</h2>
-              <p class="mt-1 text-xs font-normal text-[#747985]">Zone géographique de présence et de pointage</p>
+              <h2 class="text-base font-bold">{{ site.kind === 'SECTION' ? 'Tronçon autorisé' : 'Périmètre autorisé' }}</h2>
+              <p class="mt-1 text-xs font-normal text-[#747985]">{{ site.kind === 'SECTION' ? 'Tracé du départ à l’arrivée et largeur admise pour pointer' : 'Zone géographique de présence et de pointage' }}</p>
             </div>
           </v-card-title>
           <v-divider />
           <v-card-text class="px-6 pt-6 pb-0">
-            <SitePerimeterMap :points="site.points ?? []" empty-text="Aucun contour enregistré pour ce site." />
+            <SitePerimeterMap :points="site.points ?? []" :kind="site.kind" :radius-m="site.radiusM" :empty-text="site.kind === 'SECTION' ? 'Aucun tracé enregistré pour ce tronçon.' : 'Aucun contour enregistré pour ce site.'" />
           </v-card-text>
           <v-card-text class="grid gap-5 px-6 py-6 sm:grid-cols-3">
             <div class="sm:col-span-2">
-              <p class="text-xs text-[#848484]">Contour ({{ site.points?.length ?? 0 }} points)</p>
+              <p class="text-xs text-[#848484]">{{ site.kind === 'SECTION' ? 'Tracé' : 'Contour' }} ({{ site.points?.length ?? 0 }} points)</p>
               <ol v-if="site.points?.length" class="mt-1 space-y-1 text-sm font-medium">
-                <li v-for="(point, index) in site.points" :key="index">{{ index + 1 }}. {{ point.address || formatCoordinates(point) }}</li>
+                <li v-for="(point, index) in site.points" :key="index">
+                  <template v-if="site.kind === 'SECTION' && (index === 0 || index === site.points.length - 1)">{{ index === 0 ? 'Départ' : 'Arrivée' }} : </template>
+                  <template v-else>{{ index + 1 }}. </template>{{ point.address || formatCoordinates(point) }}
+                </li>
               </ol>
               <p v-else class="mt-1 font-medium">À compléter</p>
             </div>
-            <div><p class="text-xs text-[#848484]">Tolérance GPS</p><p class="mt-1 font-medium">{{ site.radiusM ? `${site.radiusM} mètres` : 'À compléter' }}</p></div>
+            <div><p class="text-xs text-[#848484]">{{ site.kind === 'SECTION' ? 'Largeur admise de chaque côté' : 'Tolérance GPS' }}</p><p class="mt-1 font-medium">{{ site.radiusM ? `${site.radiusM} mètres` : 'À compléter' }}</p></div>
           </v-card-text>
           <v-divider />
           <v-card-text class="px-6 py-4">

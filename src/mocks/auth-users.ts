@@ -57,6 +57,16 @@ export const mockAuthUsers: MockAuthUser[] = [
       updatedAt: '2026-10-01T08:00:00.000Z',
     },
   },
+  // Superviseurs généraux : le premier suit Cocody (et le Plateau, zone archivée), le second Yopougon (voir zone-handlers).
+  ...([
+    ['user-gs-1', 'ENT-SG-001', 'Awa Diallo', 'superviseur.general@entreprise.test', '+2250700000005'],
+    ['user-gs-2', 'ENT-SG-002', 'Koffi N’Guessan', 'superviseur.general2@entreprise.test', '+2250700000006'],
+  ] as const).map(([id, matricule, names, email, phone]): MockAuthUser => ({
+    password: 'Password123!',
+    totpCode: '123456',
+    firstTotpSetup: false,
+    user: { id, matricule, names, email, phone, roles: ['GENERAL_SUPERVISOR'], status: 'ACTIVE', createdAt: '2026-10-01T08:00:00.000Z', updatedAt: '2026-10-01T08:00:00.000Z' },
+  })),
   {
     password: 'Password123!',
     totpCode: '123456',

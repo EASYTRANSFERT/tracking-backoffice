@@ -8,12 +8,19 @@ import type {
   AssignmentPageResponse,
   AssignmentResponse,
   CreateAssignmentsRequest,
+  ReassignAssignmentRequest,
+  ReassignAssignmentResponse,
   UpdateAssignmentRequest,
 } from '@/types/assignment'
 
 export const assignmentService = {
   async list(query: AssignmentListQuery = {}): Promise<AssignmentPageResponse> {
     const response = await apiClient.get<AssignmentPageResponse>('/assignments', { params: query })
+    return response.data
+  },
+
+  async findOne(id: string): Promise<AssignmentResponse> {
+    const response = await apiClient.get<AssignmentResponse>(`/assignments/${id}`)
     return response.data
   },
 
@@ -39,6 +46,12 @@ export const assignmentService = {
 
   async update(id: string, payload: UpdateAssignmentRequest): Promise<AssignmentResponse> {
     const response = await apiClient.patch<AssignmentResponse>(`/assignments/${id}`, payload, { headers: idempotencyHeaders() })
+    return response.data
+  },
+
+  /** Déplace le créneau vers un autre site de l'équipe (renfort) : l'ancien est annulé ou raccourci. */
+  async reassign(id: string, payload: ReassignAssignmentRequest): Promise<ReassignAssignmentResponse> {
+    const response = await apiClient.post<ReassignAssignmentResponse>(`/assignments/${id}/reassign`, payload, { headers: idempotencyHeaders() })
     return response.data
   },
 

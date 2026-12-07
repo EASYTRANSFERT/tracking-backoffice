@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from '@/utils/api-error'
+import { delegationErrorMessage } from '@/utils/permission-error'
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -64,7 +65,7 @@ async function submit(payload: TeamInput) {
     await done('Équipe mise à jour.')
   } catch (error) {
     dirty.value = true
-    feedback.error(getApiErrorMessage(error, 'Impossible d’enregistrer cette équipe.'))
+    feedback.error(delegationErrorMessage(error, 'Impossible d’enregistrer cette équipe.'))
   } finally {
     saving.value = false
   }

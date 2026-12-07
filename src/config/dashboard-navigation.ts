@@ -72,6 +72,12 @@ export const dashboardNavigation: NavigationItem[] = [
     allowedRoles: ['administrator'],
   },
   {
+    title: 'Zones',
+    routeName: 'admin-zones',
+    icon: 'mdi-map-legend',
+    allowedRoles: ['administrator'],
+  },
+  {
     title: 'Contrôles',
     routeName: 'admin-checks',
     icon: 'mdi-account-clock-outline',
@@ -137,5 +143,59 @@ export const dashboardNavigation: NavigationItem[] = [
     icon: 'mdi-clipboard-edit-outline',
     allowedRoles: ['supervisor'],
   },
-
+  // Superviseur général : tout en lecture seule ; ni Appareils ni Programmes de contrôle.
+  {
+    title: 'Missions',
+    routeName: 'general-supervisor-missions',
+    icon: 'mdi-clipboard-text-clock-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Sites',
+    routeName: 'general-supervisor-sites',
+    icon: 'mdi-map-marker-radius-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Équipes',
+    routeName: 'general-supervisor-teams',
+    icon: 'mdi-account-multiple-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Planning',
+    routeName: 'general-supervisor-planning',
+    icon: 'mdi-calendar-week',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Sessions',
+    routeName: 'general-supervisor-sessions',
+    icon: 'mdi-clock-check-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Périodes',
+    routeName: 'general-supervisor-periods',
+    icon: 'mdi-calendar-range',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Contrôles',
+    routeName: 'general-supervisor-checks',
+    icon: 'mdi-account-clock-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Exports',
+    routeName: 'general-supervisor-exports',
+    icon: 'mdi-download-outline',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
+    title: 'Journal d’activité',
+    routeName: 'general-supervisor-activity',
+    icon: 'mdi-history',
+    allowedRoles: ['generalSupervisor'],
+  },
 ]

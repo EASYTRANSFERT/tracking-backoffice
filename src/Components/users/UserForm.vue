@@ -32,11 +32,11 @@ const data = reactive<EnterpriseUserInput>({
 // Un administrateur ne crée pas d'autre administrateur : le choix n'existe pas, sauf pour afficher le rôle d'un compte administrateur existant (liste désactivée).
 const roleOptions = computed(() => [
   ...(props.user?.role === 'administrator' ? [{ title: 'Administrateur', value: 'administrator' }] : []),
-  { title: 'Superviseur', value: 'supervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' },
+  { title: 'Superviseur', value: 'supervisor' }, { title: 'Superviseur général', value: 'generalSupervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' },
 ])
 const roleCanHaveTeam = computed(() => ['teamLeader', 'agent'].includes(data.role))
-// Seuls les superviseurs et administrateurs se connectent au back-office : e-mail (et mot de passe à la création) suivent le rôle choisi.
-const roleHasCredentials = computed(() => ['supervisor', 'administrator'].includes(data.role))
+// Seuls les superviseurs (généraux ou non) et administrateurs se connectent au back-office : e-mail (et mot de passe à la création) suivent le rôle choisi.
+const roleHasCredentials = computed(() => ['supervisor', 'generalSupervisor', 'administrator'].includes(data.role))
 const required = (value: string) => Boolean(value?.trim()) || 'Ce champ est obligatoire'
 const email = (value: string) => /.+@.+\..+/.test(value) || 'Adresse e-mail invalide'
 const normalizePhone = (value: string) => value.replace(/[\s().-]/g, '')

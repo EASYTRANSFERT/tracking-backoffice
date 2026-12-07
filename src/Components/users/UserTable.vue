@@ -12,8 +12,8 @@ const emit = defineEmits<{ view: [user: EnterpriseUser]; edit: [user: Enterprise
 const search = ref('')
 const status = ref<EnterpriseUserStatus | 'all'>('all')
 const role = ref<EnterpriseUserRole | 'all'>('all')
-const roleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', teamLeader: 'Chef d’équipe', agent: 'Agent' }
-const roleItems = [{ title: 'Tous les rôles', value: 'all' }, { title: 'Administrateur', value: 'administrator' }, { title: 'Superviseur', value: 'supervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' }]
+const roleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', generalSupervisor: 'Superviseur général', teamLeader: 'Chef d’équipe', agent: 'Agent' }
+const roleItems = [{ title: 'Tous les rôles', value: 'all' }, { title: 'Administrateur', value: 'administrator' }, { title: 'Superviseur', value: 'supervisor' }, { title: 'Superviseur général', value: 'generalSupervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' }]
 const statusItems = [{ title: 'Tous les statuts', value: 'all' }, { title: 'Actifs', value: 'active' }, { title: 'Invités', value: 'invited' }, { title: 'Désactivés', value: 'disabled' }]
 const filtered = computed(() => props.users.filter((user) =>
   matchesSearch(search.value, fullName(user), user.email, user.employeeNumber) && (status.value === 'all' || user.status === status.value) && (role.value === 'all' || user.role === role.value)))

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { getApiErrorMessage } from '@/utils/api-error'
+import { onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 
@@ -7,12 +8,16 @@ import PageHeader from '@/Components/layout/PageHeader.vue'
 import MissionTable from '@/Components/missions/MissionTable.vue'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
 import type { Mission } from '@/types/administrator'
 
 const router = useRouter()
 const store = useAdministratorStore()
 const feedback = useUiFeedbackStore()
 const { missions, isMissionsLoading } = storeToRefs(store)
+const zoneStore = useZoneStore()
+const zoneName = (mission: Mission) => zoneStore.findZone(mission.zoneId)?.name ?? '—'
+onMounted(() => { zoneStore.loadZones().catch(() => feedback.warning('Les zones n’ont pas pu être chargées.')) })
 const view = (mission: Mission) => router.push({ name: 'admin-mission-details', params: { missionId: mission.id } })
 const edit = (mission: Mission) => router.push({ name: 'admin-mission-edit', params: { missionId: mission.id } })
 
@@ -33,6 +38,6 @@ async function close(mission: Mission) {
 <template>
   <div class="mx-auto w-full max-w-[1440px]">
     <PageHeader><template #title>Missions</template><template #description>Planifiez les interventions et suivez leur cycle de vie.</template><template #actions><v-btn color="primary" prepend-icon="mdi-plus" :to="{ name: 'admin-mission-create' }">Nouvelle mission</v-btn></template></PageHeader>
-    <MissionTable :missions="missions" :loading="isMissionsLoading" @view="view" @edit="edit" @open="open" @close="close" />
+    <MissionTable :missions="missions" :loading="isMissionsLoading" :zone-name="zoneName" @view="view" @edit="edit" @open="open" @close="close" />
   </div>
 </template>

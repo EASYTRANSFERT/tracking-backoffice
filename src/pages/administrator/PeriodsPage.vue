@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import AppEmptyState from '@/Components/common/AppEmptyState.vue'
@@ -18,7 +18,7 @@ import type { ApiPeriodState, PeriodResponse } from '@/types/period'
 
 const router = useRouter()
 const store = usePeriodStore()
-const { readonly, detailsRoute } = usePeriodAccess()
+const { readonly, canCreate, detailsRoute } = usePeriodAccess()
 const administratorStore = useAdministratorStore()
 const supervisorStore = useSupervisorStore()
 const { knownTeams } = storeToRefs(administratorStore)
@@ -46,6 +46,7 @@ onMounted(async () => {
 const view = (period: PeriodResponse) => router.push({ name: detailsRoute.value, params: { periodId: period.id } })
 
 function openCreate() {
+  if (!canCreate.value) return
   createError.value = null
   createTeamIds.value = []
   createOpen.value = true
@@ -71,8 +72,8 @@ useCreateQuery(openCreate)
   <div class="mx-auto w-full max-w-[1440px]">
     <PageHeader>
       <template #title>Périodes</template>
-      <template #description>{{ readonly ? 'Créez et consultez les périodes de validation des équipes de vos sites.' : 'Validez les pointages d’une période, puis clôturez-la pour figer les totaux.' }}</template>
-      <template #actions><v-btn color="primary" prepend-icon="mdi-calendar-plus" size="large" @click="openCreate">Nouvelle période</v-btn></template>
+      <template #description>{{ !canCreate ? 'Consultez les périodes de validation des équipes de vos zones.' : readonly ? 'Créez et consultez les périodes de validation des équipes de vos sites.' : 'Validez les pointages d’une période, puis clôturez-la pour figer les totaux.' }}</template>
+      <template #actions><v-btn v-if="canCreate" color="primary" prepend-icon="mdi-calendar-plus" size="large" @click="openCreate">Nouvelle période</v-btn><span v-else /></template>
     </PageHeader>
     <v-progress-linear v-if="isLoading" indeterminate color="primary" class="mb-4" />
     <v-card class="overflow-hidden">
@@ -86,10 +87,10 @@ useCreateQuery(openCreate)
       </div>
       <v-divider />
       <PeriodTable v-if="filtered.length" :periods="filtered" :team-name="teamName" :reset-on="[state]" @view="view" />
-      <AppEmptyState v-else-if="!isLoading" icon="mdi-calendar-blank-outline" title="Aucune période" :description="readonly ? 'Créez une période pour encadrer la validation des pointages de vos équipes.' : 'Créez une période pour valider puis clôturer les pointages de l’entreprise.'">
-        <v-btn color="primary" variant="tonal" prepend-icon="mdi-calendar-plus" @click="openCreate">Nouvelle période</v-btn>
+      <AppEmptyState v-else-if="!isLoading" icon="mdi-calendar-blank-outline" title="Aucune période" :description="!canCreate ? 'Aucune période n’est encore ouverte pour les équipes de vos zones.' : readonly ? 'Créez une période pour encadrer la validation des pointages de vos équipes.' : 'Créez une période pour valider puis clôturer les pointages de l’entreprise.'">
+        <v-btn v-if="canCreate" color="primary" variant="tonal" prepend-icon="mdi-calendar-plus" @click="openCreate">Nouvelle période</v-btn>
       </AppEmptyState>
     </v-card>
-    <PeriodCreateDialog v-model="createOpen" v-model:team-ids="createTeamIds" :teams="creatableTeams" :loading="isSaving" :error-message="createError" @submit="create" />
+    <PeriodCreateDialog v-if="canCreate" v-model="createOpen" v-model:team-ids="createTeamIds" :teams="creatableTeams" :loading="isSaving" :error-message="createError" @submit="create" />
   </div>
 </template>

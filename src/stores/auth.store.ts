@@ -14,9 +14,11 @@ import { useAdministratorStore } from '@/stores/administrator.store'
 import { useAuditStore } from '@/stores/audit.store'
 import { useDemoRequestStore } from '@/stores/demo-request.store'
 import { usePeriodStore } from '@/stores/period.store'
+import { usePermissionStore } from '@/stores/permission.store'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
 
 import type {
   LoginRequest,
@@ -126,6 +128,7 @@ export const useAuthStore = defineStore('auth', () => {
       step.value = 'authenticated'
       useUiFeedbackStore().unmuteErrors()
       void loadTenant()
+      void usePermissionStore().loadMine()
 
       return true
     } catch (error) {
@@ -288,6 +291,7 @@ export const useAuthStore = defineStore('auth', () => {
       qrCode.value = null
       step.value = 'authenticated'
       void loadTenant()
+      void usePermissionStore().loadMine()
       return true
     } catch (error) {
       if (error instanceof SessionExpiredError) {
@@ -374,6 +378,8 @@ export const useAuthStore = defineStore('auth', () => {
     useAuditStore().resetData()
     useDemoRequestStore().resetData()
     usePeriodStore().resetData()
+    useZoneStore().resetData()
+    usePermissionStore().resetData()
   }
 
   function resetAuthentication() {
