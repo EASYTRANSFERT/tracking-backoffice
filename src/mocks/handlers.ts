@@ -24,6 +24,7 @@ import { periodHandlers } from '@/mocks/period-handlers'
 import { permissionHandlers } from '@/mocks/permission-handlers'
 import { periodTotalsHandlers } from '@/mocks/period-totals-handlers'
 import { createZoneMock, mockMissionZoneIds } from '@/mocks/zone-handlers'
+import { trackingHandlers } from '@/mocks/tracking-handlers'
 import type { AssignTeamLeadRequest, CreateTeamRequest, TeamMembersRequest, TeamResponse, UpdateTeamRequest } from '@/types/team'
 import type { CreateTenantUserRequest, CreateUserRequest, UpdatePasswordRequest, UpdateUserRequest, UserResponse } from '@/types/user'
 
@@ -275,6 +276,7 @@ export const handlers = [
   ...checkScheduleHandlers(api, problem),
   ...demoRequestHandlers(api, problem, page),
   ...zoneMock.handlers(api, problem, page),
+  ...trackingHandlers(api, problem, { users: () => users, findZone: zoneMock.findZone }),
   ...permissionHandlers(api, problem, page, () => users),
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams

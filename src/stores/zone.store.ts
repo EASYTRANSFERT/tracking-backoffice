@@ -8,7 +8,8 @@ import { listAllPages } from '@/utils/pagination'
 import { byName } from '@/utils/people'
 import type { EnterpriseUser } from '@/types/administrator'
 import { communeRef, sameCommune } from '@/utils/zone-commune'
-import type { CommuneRef, UpdateZoneRequest, ZoneResponse } from '@/types/zone'
+import { loadAllTracks } from '@/utils/zone-tracking'
+import type { CommuneRef, PersonTrack, UpdateZoneRequest, ZoneResponse, ZoneTracksQuery } from '@/types/zone'
 
 /** Saisie du formulaire de zone. */
 export interface ZoneInput {
@@ -132,6 +133,13 @@ export const useZoneStore = defineStore('zone', () => {
     return zone
   }
 
+  /** GET /zones/{id}/live (ADMIN) : personnes dont le suivi est en cours. */
+  const fetchZoneLive = (id: string) => zoneService.live(id)
+
+  /** GET /zones/{id}/tracks (ADMIN), pages tronquées comprises, fusionnées dans `current`. */
+  const fetchZoneTracks = (id: string, query: ZoneTracksQuery, current: PersonTrack[] = []) =>
+    loadAllTracks((page) => zoneService.tracks(id, page), query, current)
+
   const archiveZone = (id: string) => saving(async () => replace(await zoneService.archive(id)))
 
   function resetData() {
@@ -144,6 +152,6 @@ export const useZoneStore = defineStore('zone', () => {
 
   return {
     zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading, zoneOptions, isZoneOptionsLoading,
-    findZone, fetchZone, loadZones, loadZoneOptions, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
+    findZone, fetchZone, fetchZoneLive, fetchZoneTracks, loadZones, loadZoneOptions, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
   }
 })

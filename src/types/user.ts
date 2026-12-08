@@ -98,3 +98,27 @@ export interface MatriculeImportReport {
 export interface UpdateUserRolesRequest {
   roles: ApiUserRole[]
 }
+
+/** Plage d'horaires de suivi d'un superviseur général : `weekday` 1 = lundi … 7 = dimanche, heures `HH:mm` de l'entreprise. */
+export interface WorkScheduleSlot {
+  weekday: number
+  startTime: string
+  endTime: string
+}
+
+/** GET /users/{id}/work-schedule. Liste vide : le superviseur général n'est jamais suivi. */
+export interface WorkScheduleResponse {
+  userId?: string
+  /** Fuseau de l'entreprise, dans lequel s'entendent les heures. */
+  timezone: string
+  slots: WorkScheduleSlot[]
+  updatedAt?: string
+}
+
+/**
+ * PUT /users/{id}/work-schedule : la liste complète remplace la précédente. Deux plages par jour au plus, 14 au total,
+ * sans chevauchement. 400 VALIDATION_FAILED (`extensions.slot`), 409 WORK_SCHEDULE_SUBJECT_INVALID.
+ */
+export interface UpdateWorkScheduleRequest {
+  slots: WorkScheduleSlot[]
+}

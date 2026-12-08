@@ -89,3 +89,67 @@ export type ZonePageResponse = CursorPage<ZoneResponse>
  * Zone inconnue : 404 ; une zone archivée reste consultable.
  */
 export type ZoneSiteListQuery = Omit<SiteListQuery, 'zoneId'>
+
+/** Rôles suivis en direct : chef d'équipe (pendant ses créneaux), superviseur général (pendant ses horaires). */
+export type TrackedRole = 'TEAM_LEAD' | 'GENERAL_SUPERVISOR'
+
+/** Position relevée par le téléphone. */
+export interface TrackedPosition {
+  latitude: number
+  longitude: number
+  /** Précision annoncée par le téléphone, en mètres. */
+  accuracyM?: number | null
+  capturedAt: string
+}
+
+interface TrackedPerson {
+  userId: string
+  matricule: string
+  firstName: string
+  lastName: string
+  role: TrackedRole
+}
+
+/** Personne dont le suivi est en cours (GET /zones/{id}/live). */
+export interface LivePersonResponse extends TrackedPerson {
+  position: TrackedPosition
+  speedMps?: number | null
+  headingDeg?: number | null
+  /** Fin de la plage de planning en cours : la personne sort de la liste ensuite. */
+  windowEndAt: string
+  /** Site du créneau (chef d'équipe). */
+  siteId?: string | null
+}
+
+/** GET /zones/{id}/live (ADMIN). Seules les personnes dont le suivi est en cours. */
+export interface ZoneLiveResponse {
+  serverTime: string
+  items: LivePersonResponse[]
+}
+
+/** Une plage de planning : ses points forment une polyligne, jamais reliée à la plage suivante. */
+export interface TrackSegment {
+  windowStartAt: string
+  windowEndAt: string
+  points: TrackedPosition[]
+}
+
+export interface PersonTrack extends TrackedPerson {
+  segments: TrackSegment[]
+}
+
+/** GET /zones/{id}/tracks (ADMIN). `truncated` : relancer avec `since` = dernier `capturedAt` reçu. */
+export interface ZoneTracksResponse {
+  date: string
+  serverTime: string
+  truncated: boolean
+  items: PersonTrack[]
+}
+
+export interface ZoneTracksQuery {
+  /** YYYY-MM-DD, à l'heure de l'entreprise ; aujourd'hui par défaut. Positions conservées 30 jours. */
+  date?: string
+  /** Points relevés après cet instant seulement. */
+  since?: string
+  userId?: string
+}

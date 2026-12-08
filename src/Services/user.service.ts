@@ -7,9 +7,11 @@ import type {
   UpdatePasswordRequest,
   UpdateUserRolesRequest,
   UpdateUserRequest,
+  UpdateWorkScheduleRequest,
   UserListQuery,
   UserPageResponse,
   UserResponse,
+  WorkScheduleResponse,
 } from '@/types/user'
 
 /** Corps multipart de POST /users : les champs texte habituels plus la photo (axios pose lui-même le Content-Type). */
@@ -82,6 +84,18 @@ export const userService = {
   /** Change les rôles seulement (opération sensible : step-up TOTP récent exigé). */
   async updateRoles(userId: string, payload: UpdateUserRolesRequest): Promise<UserResponse> {
     const response = await apiClient.put<UserResponse>(`/users/${userId}/roles`, payload, { headers: idempotencyHeaders() })
+    return response.data
+  },
+
+  /** Horaires de suivi d'un superviseur général (ADMIN). */
+  async getWorkSchedule(userId: string): Promise<WorkScheduleResponse> {
+    const response = await apiClient.get<WorkScheduleResponse>(`/users/${userId}/work-schedule`)
+    return response.data
+  },
+
+  /** Remplace les horaires de suivi ; liste vide : plus aucun suivi. */
+  async updateWorkSchedule(userId: string, payload: UpdateWorkScheduleRequest): Promise<WorkScheduleResponse> {
+    const response = await apiClient.put<WorkScheduleResponse>(`/users/${userId}/work-schedule`, payload, { headers: idempotencyHeaders() })
     return response.data
   },
 }

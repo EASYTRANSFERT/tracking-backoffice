@@ -228,5 +228,8 @@ export function createZoneMock(data: ZoneMockData) {
     ]
   }
 
-  return { missionScope, siteScope, auditScope, zoneProblem, siteZoneProblem, handlers }
+  /** Zone fictive par identifiant (suivi en direct : ses superviseurs généraux). */
+  const findZone = (id: string) => zones.find((zone) => zone.id === id)
+
+  return { missionScope, siteScope, auditScope, zoneProblem, siteZoneProblem, findZone, handlers }
 }
