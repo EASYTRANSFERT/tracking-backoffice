@@ -27,10 +27,19 @@ export const useZoneStore = defineStore('zone', () => {
   const isLoading = ref(false)
   const isSaving = ref(false)
   const hasLoaded = ref(false)
-  /** Comptes actifs portant le rôle GENERAL_SUPERVISOR, proposés dans le formulaire de zone. */
+  /**
+   * Comptes portant le rôle GENERAL_SUPERVISOR et non désactivés, proposés dans le formulaire de zone :
+   * un superviseur général peut être désigné avant d'avoir activé son téléphone.
+   */
   const generalSupervisors = ref<EnterpriseUser[]>([])
   const isSupervisorsLoading = ref(false)
   const hasLoadedSupervisors = ref(false)
+  /**
+   * Zones proposées dans le formulaire de site : GET /zones?status=ACTIVE, toutes les pages.
+   * Pour un superviseur général, l'API ne renvoie que les siennes.
+   */
+  const zoneOptions = ref<ZoneResponse[]>([])
+  const isZoneOptionsLoading = ref(false)
 
   /** Seules les zones actives se proposent pour une mission. */
   const activeZones = computed(() => zones.value.filter((zone) => zone.status === 'ACTIVE'))
@@ -48,12 +57,23 @@ export const useZoneStore = defineStore('zone', () => {
     }
   }
 
+  async function loadZoneOptions() {
+    isZoneOptionsLoading.value = true
+    try {
+      const loaded = await listAllPages((query) => zoneService.list({ ...query, status: 'ACTIVE' }))
+      zoneOptions.value = loaded.sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      return zoneOptions.value
+    } finally {
+      isZoneOptionsLoading.value = false
+    }
+  }
+
   async function loadGeneralSupervisors(force = false) {
     if (hasLoadedSupervisors.value && !force) return
     isSupervisorsLoading.value = true
     try {
-      const users = await listAllPages((query) => userService.list({ ...query, role: 'GENERAL_SUPERVISOR', status: 'ACTIVE' }))
-      generalSupervisors.value = users.map(mapUser).sort(byName)
+      const users = await listAllPages((query) => userService.list({ ...query, role: 'GENERAL_SUPERVISOR' }))
+      generalSupervisors.value = users.filter((user) => user.status !== 'DISABLED').map(mapUser).sort(byName)
       hasLoadedSupervisors.value = true
     } finally {
       isSupervisorsLoading.value = false
@@ -100,13 +120,14 @@ export const useZoneStore = defineStore('zone', () => {
 
   function resetData() {
     zones.value = []
+    zoneOptions.value = []
     generalSupervisors.value = []
     hasLoaded.value = false
     hasLoadedSupervisors.value = false
   }
 
   return {
-    zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading,
-    findZone, loadZones, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
+    zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading, zoneOptions, isZoneOptionsLoading,
+    findZone, loadZones, loadZoneOptions, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
   }
 })

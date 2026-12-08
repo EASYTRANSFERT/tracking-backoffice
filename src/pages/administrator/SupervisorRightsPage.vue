@@ -74,6 +74,10 @@ const allGranted = (userId: string) => catalog.value.length > 0 && catalog.value
 const someGranted = (userId: string) => !allGranted(userId) && store.grantsOf(userId).length > 0
 const isChanged = (userId: string) => changes.value.some((change) => change.userId === userId)
 const isInvalid = (userId: string) => invalidUserIds.value.includes(userId)
+// Le superviseur général travaille sur le mobile, sans code de ré-authentification : ces droits restent attribuables mais n'y fonctionnent pas.
+const STEP_UP_PERMISSIONS: PermissionKey[] = ['PERIODS_CLOSE', 'DEVICES_REVOKE', 'DEVICES_REPLACE']
+const MOBILE_STEP_UP_HINT = 'Nécessite une ré-authentification, indisponible sur le mobile'
+const needsStepUpOnMobile = (holder: PermissionHolderResponse, key: PermissionKey) => holder.roles.includes('GENERAL_SUPERVISOR') && STEP_UP_PERMISSIONS.includes(key)
 
 // Enregistrement : une ré-authentification TOTP récente est exigée ; la même requête est rejouée après le code.
 const totpOpen = ref(false)
@@ -172,7 +176,14 @@ onBeforeRouteLeave(async () => {
               </td>
               <template v-for="group in groups" :key="group.title">
                 <td v-for="(action, index) in group.actions" :key="action.key" class="text-center" :class="{ 'module-start': index === 0 }">
-                  <v-checkbox-btn class="justify-center" color="primary" :disabled="isSaving" :model-value="isGranted(holder.userId, action.key)" :aria-label="`${group.title} : ${action.action} — ${holderName(holder)}`" @update:model-value="store.toggle(holder.userId, action.key, Boolean($event))" />
+                  <v-tooltip :text="MOBILE_STEP_UP_HINT" location="top" :disabled="!needsStepUpOnMobile(holder, action.key)">
+                    <template #activator="{ props: tip }">
+                      <div v-bind="tip" class="relative inline-flex">
+                        <v-checkbox-btn class="justify-center" color="primary" :disabled="isSaving" :model-value="isGranted(holder.userId, action.key)" :aria-label="`${group.title} : ${action.action} — ${holderName(holder)}`" :aria-description="needsStepUpOnMobile(holder, action.key) ? MOBILE_STEP_UP_HINT : undefined" @update:model-value="store.toggle(holder.userId, action.key, Boolean($event))" />
+                        <v-icon v-if="needsStepUpOnMobile(holder, action.key)" icon="mdi-cellphone-lock" size="12" color="warning" class="pointer-events-none absolute -right-1 top-1" />
+                      </div>
+                    </template>
+                  </v-tooltip>
                 </td>
               </template>
               <td class="module-start text-center">

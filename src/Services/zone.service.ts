@@ -8,7 +8,9 @@ import type {
   ZoneListQuery,
   ZonePageResponse,
   ZoneResponse,
+  ZoneSiteListQuery,
 } from '@/types/zone'
+import type { SitePageResponse } from '@/types/site'
 
 /**
  * Zones de missions. Lecture : toutes pour l'administrateur, les siennes pour un superviseur général.
@@ -22,6 +24,12 @@ export const zoneService = {
 
   async findOne(id: string): Promise<ZoneResponse> {
     const response = await apiClient.get<ZoneResponse>(`/zones/${id}`)
+    return response.data
+  },
+
+  /** Sites de la zone, paginés comme GET /sites (une zone archivée reste consultable). */
+  async listSites(id: string, query: ZoneSiteListQuery = {}): Promise<SitePageResponse> {
+    const response = await apiClient.get<SitePageResponse>(`/zones/${id}/sites`, { params: query })
     return response.data
   },
 

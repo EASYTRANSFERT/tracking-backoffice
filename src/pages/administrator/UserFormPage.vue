@@ -15,7 +15,11 @@ async function submit(payload: EnterpriseUserInput) {
   try { userId = id.value ? (await store.updateUser(id.value, payload), id.value) : await store.createUser(payload) }
   catch (error) { dirty.value = true; feedback.error(delegationErrorMessage(error, 'Impossible d’enregistrer cet utilisateur.')); return }
   finally { saving.value = false }
-  feedback.success(id.value ? 'Utilisateur mis à jour.' : 'Utilisateur créé.')
+  const created = id.value ? undefined : store.findUser(userId)
+  if (created?.role === 'generalSupervisor') {
+    // Compte mobile : il s'active sur le téléphone avec le matricule attribué par l'API.
+    feedback.success(`Compte créé. Il s’activera sur son téléphone avec son matricule et le code SMS reçu.${created.employeeNumber ? ` Matricule : ${created.employeeNumber}.` : ''}`)
+  } else feedback.success(id.value ? 'Utilisateur mis à jour.' : 'Utilisateur créé.')
   await router.push({ name: 'admin-user-details', params: { userId } }) }
 </script>
 <template><div class="mx-auto w-full max-w-[1050px]"><PageHeader><template #title>{{ id ? 'Modifier l’utilisateur' : 'Nouvel utilisateur' }}</template><template #description>{{ id ? 'Mettez à jour ses informations et ses droits.' : 'Créez le profil puis envoyez une invitation sécurisée.' }}</template><template #actions><v-btn variant="text" prepend-icon="mdi-arrow-left" :to="{ name: 'admin-users' }">Retour</v-btn></template></PageHeader><v-progress-linear v-if="loadingUser" indeterminate color="primary" /><v-alert v-else-if="id && !user" type="error" variant="tonal" title="Utilisateur introuvable" /><UserForm v-else :user="user" :teams="knownTeams" :loading="saving" @submit="submit" @cancel="router.back()" @dirty-change="dirty = $event" /></div></template>

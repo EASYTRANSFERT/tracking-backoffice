@@ -263,6 +263,12 @@ const router = createRouter({
           meta: { title: 'Zones', allowedRoles: ['administrator'] },
         },
         {
+          path: 'zones/:zoneId',
+          name: 'admin-zone-details',
+          component: () => import('@/pages/administrator/ZoneDetailsPage.vue'),
+          meta: { title: 'Détail zone', allowedRoles: ['administrator'] },
+        },
+        {
           path: 'checks',
           name: 'admin-checks',
           component: () => import('@/pages/administrator/ChecksPage.vue'),

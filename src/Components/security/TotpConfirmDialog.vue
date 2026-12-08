@@ -5,7 +5,8 @@ import { ref, watch } from 'vue'
  * Confirmation d'une opération sensible par le code TOTP (ré-authentification « step-up »).
  * Le dialogue ne fait qu'émettre le code : l'appel reste dans le store.
  */
-const props = defineProps<{ modelValue: boolean; title: string; message: string; confirmText?: string; loading?: boolean; errorMessage?: string | null }>()
+/** warning : conséquence à lire avant de confirmer (ex. un compte qui repasse en attente d'activation). */
+const props = defineProps<{ modelValue: boolean; title: string; message: string; warning?: string | null; confirmText?: string; loading?: boolean; errorMessage?: string | null }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; confirm: [code: string] }>()
 
 const code = ref('')
@@ -33,6 +34,7 @@ function submit() {
       </v-card-title>
       <v-card-text class="space-y-4 px-6 py-2">
         <p class="text-sm text-[#535865]">{{ message }}</p>
+        <v-alert v-if="warning" type="warning" variant="tonal" density="compact">{{ warning }}</v-alert>
         <v-text-field
           :model-value="code"
           label="Code de vérification"

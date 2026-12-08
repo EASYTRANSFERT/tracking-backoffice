@@ -8,8 +8,8 @@ import type { ZoneInput } from '@/stores/zone.store'
 import type { ZoneResponse } from '@/types/zone'
 
 /**
- * Création ou modification d'une zone. generalSupervisors : comptes actifs portant le rôle Superviseur général ;
- * un compte déjà désigné mais devenu inactif reste listé (supervisorName) pour pouvoir le retirer.
+ * Création ou modification d'une zone. generalSupervisors : comptes non désactivés portant le rôle Superviseur général,
+ * y compris ceux en attente d'activation ; un compte déjà désigné puis désactivé reste listé (supervisorName) pour pouvoir le retirer.
  */
 const props = defineProps<{
   modelValue: boolean
@@ -32,7 +32,7 @@ watch(() => props.modelValue, (open) => {
 }, { immediate: true })
 
 const supervisorItems = computed(() => {
-  const active = props.generalSupervisors.map((user) => ({ title: fullName(user), value: user.id }))
+  const active = props.generalSupervisors.map((user) => ({ title: user.status === 'invited' ? `${fullName(user)} (en attente d’activation)` : fullName(user), value: user.id }))
   const known = new Set(active.map((item) => item.value))
   const others = data.generalSupervisorUserIds.filter((id) => !known.has(id)).map((id) => ({ title: props.supervisorName(id), value: id }))
   return [...active, ...others]
@@ -73,10 +73,10 @@ async function submit() {
             label="Superviseurs généraux"
             placeholder="Rechercher un superviseur général"
             prepend-inner-icon="mdi-account-tie-outline"
-            hint="Comptes portant le rôle Superviseur général. Facultatif : ils peuvent être désignés plus tard."
+            hint="Comptes portant le rôle Superviseur général, même pas encore activés sur leur téléphone. Facultatif : ils peuvent être désignés plus tard."
             persistent-hint
           >
-            <template #no-data><AppMissingOption text="Aucun superviseur général actif." label="Créer un compte" :to="{ name: 'admin-user-create' }" /></template>
+            <template #no-data><AppMissingOption text="Aucun superviseur général." label="Créer un compte" :to="{ name: 'admin-user-create' }" /></template>
           </v-autocomplete>
         </v-card-text>
         <v-card-actions class="justify-end px-4 pb-4">

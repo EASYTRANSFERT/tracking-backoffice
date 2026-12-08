@@ -9,7 +9,9 @@ import SitePerimeterMap from '@/Components/sites/SitePerimeterMap.vue'
 import { isFormValid, useStepper, type StepItem } from '@/composables/useStepper'
 import { hasEnoughPoints, SITE_KIND_LABELS, SITE_POINT_LIMITS, toleranceLabel } from '@/utils/site-geometry'
 import type { EnterpriseUser, Mission, Site, SiteInput, SitePoint, Team } from '@/types/administrator'
+import { NO_ZONE, siteZoneOptions } from '@/utils/site-zone'
 import type { SiteKind } from '@/types/site'
+import type { ZoneResponse } from '@/types/zone'
 
 const props = defineProps<{
   site?: Site; managers: EnterpriseUser[]; missions: Mission[]; teams: Team[]; loading?: boolean; defaultMissionId?: string
@@ -17,6 +19,11 @@ const props = defineProps<{
   created?: boolean
   /** Refus du contour ou du tracé par l'API (400, champ `area` ou `path`) : affiché sous la carte. */
   geometryError?: string | null
+  /** Zones actives proposées (GET /zones?status=ACTIVE : les siennes pour un superviseur général). */
+  zones?: ZoneResponse[]
+  /** Toutes les zones déjà chargées : nom de la zone actuelle du site si elle n'est plus active. */
+  knownZones?: ZoneResponse[]
+  zonesLoading?: boolean
 }>()
 const emit = defineEmits<{ submit: [payload: SiteInput]; cancel: []; dirtyChange: [dirty: boolean] }>()
 
@@ -41,7 +48,10 @@ const data = reactive<SiteInput>({
   teamId: props.site?.teamId ?? undefined, radiusM: props.site?.radiusM,
   // Rétrocompatibilité : un site sans type est une zone. Le type ne se modifie plus après la création.
   kind: props.site?.kind ?? 'AREA',
+  zoneId: props.site?.zoneId ?? NO_ZONE,
 })
+// « Aucune zone » seulement tant que le site n'en a pas : l'API ne permet pas encore de la retirer.
+const zoneItems = computed(() => siteZoneOptions(props.zones ?? [], props.site?.zoneId, props.knownZones))
 const kind = computed<SiteKind>(() => data.kind ?? 'AREA')
 const kindItems = (['AREA', 'SECTION'] as const).map((value) => ({ value, title: value === 'AREA' ? 'Classique (zone)' : 'Tronçon', icon: value === 'AREA' ? 'mdi-vector-triangle' : 'mdi-vector-polyline' }))
 // Zone : emplacements de points à remplir (3 au départ). Tronçon : les points placés, dans l'ordre du tracé.
@@ -90,6 +100,7 @@ const summary = computed(() => {
     { label: 'Mission', value: mission ? missionTitle(mission) : 'Aucune mission' },
     { label: 'Superviseur du site', value: nameOr(manager, '—') },
     { label: 'Équipe', value: team?.name ?? 'Aucune équipe' },
+    { label: 'Zone', value: zoneItems.value.find((item) => item.value === data.zoneId && item.value !== NO_ZONE)?.title ?? 'Aucune zone' },
     { label: toleranceLabel(kind.value).replace(' (m)', ''), value: data.radiusM ? `${data.radiusM} m` : 'Rayon par défaut de l’entreprise' },
   ]
 })
@@ -143,6 +154,9 @@ async function submit() {
           <v-select v-model="data.missionId" label="Mission" :items="missions" :item-title="missionTitle" item-value="id" placeholder="Aucune mission" persistent-placeholder clearable :disabled="Boolean(site?.missionId)" :hint="site?.missionId ? 'La mission d’un site ne peut pas être modifiée.' : 'Une fois choisie, la mission du site ne pourra plus être changée.'" persistent-hint />
           <v-select v-model="data.teamId" label="Équipe" :items="teams" item-title="name" item-value="id" placeholder="Aucune équipe pour l’instant" persistent-placeholder :clearable="!site?.teamId" :hint="site?.teamId ? 'L’équipe peut être remplacée, pas retirée. Les créneaux déjà planifiés restent à leurs agents.' : ''" persistent-hint>
             <template #no-data><AppMissingOption text="Aucune équipe pour l’instant." label="Créer une équipe" :to="{ name: 'admin-team-create' }" /></template>
+          </v-select>
+          <v-select v-model="data.zoneId" label="Zone" :items="zoneItems" item-title="title" item-value="value" :loading="zonesLoading" :hint="site?.zoneId ? 'La zone peut être remplacée, pas retirée.' : 'Facultative : la commune où se trouve le site.'" persistent-hint>
+            <template #no-data><v-list-item title="Aucune zone active." /></template>
           </v-select>
         </v-card-text>
       </v-form>

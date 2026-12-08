@@ -1,4 +1,5 @@
 import type { CursorPage } from './platform'
+import type { SiteListQuery } from './site'
 
 /** Une zone archivée ne se modifie plus et ne montre plus rien à ses superviseurs généraux. */
 export type ApiZoneStatus = 'ACTIVE' | 'ARCHIVED'
@@ -43,3 +44,9 @@ export interface ZoneListQuery {
 }
 
 export type ZonePageResponse = CursorPage<ZoneResponse>
+
+/**
+ * GET /zones/{id}/sites : sites qui portent eux-mêmes ce zoneId, bornés au périmètre de l'appelant.
+ * Zone inconnue : 404 ; une zone archivée reste consultable.
+ */
+export type ZoneSiteListQuery = Omit<SiteListQuery, 'zoneId'>

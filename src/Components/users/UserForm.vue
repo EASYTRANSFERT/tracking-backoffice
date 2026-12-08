@@ -35,8 +35,10 @@ const roleOptions = computed(() => [
   { title: 'Superviseur', value: 'supervisor' }, { title: 'Superviseur général', value: 'generalSupervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' },
 ])
 const roleCanHaveTeam = computed(() => ['teamLeader', 'agent'].includes(data.role))
-// Seuls les superviseurs (généraux ou non) et administrateurs se connectent au back-office : e-mail (et mot de passe à la création) suivent le rôle choisi.
-const roleHasCredentials = computed(() => ['supervisor', 'generalSupervisor', 'administrator'].includes(data.role))
+// Seuls les superviseurs (de zone) et administrateurs se connectent au back-office : e-mail (et mot de passe à la création) suivent le rôle choisi.
+// Le superviseur général utilise l'application mobile, comme le chef d'équipe : nom et téléphone seulement, jamais de mot de passe.
+const roleHasCredentials = computed(() => ['supervisor', 'administrator'].includes(data.role))
+const isMobileAccount = computed(() => ['teamLeader', 'agent', 'generalSupervisor'].includes(data.role))
 const required = (value: string) => Boolean(value?.trim()) || 'Ce champ est obligatoire'
 const email = (value: string) => /.+@.+\..+/.test(value) || 'Adresse e-mail invalide'
 const normalizePhone = (value: string) => value.replace(/[\s().-]/g, '')
@@ -49,13 +51,13 @@ const currentPasswordRule = (value: string) => !data.password || Boolean(value) 
 const passwordRule = (value: string) => (!value && !passwordRequired.value) || strongEnoughPassword(value)
 const strongEnoughPassword = (value: string) =>
   value.length >= 12 || 'Le mot de passe doit contenir au moins 12 caractères'
-// Photo de profil : exigée par l'API à la création d'un agent ou d'un chef d'équipe (envoi en multipart).
-// Les comptes back-office se créent toujours sans photo ; elle se change ensuite depuis la fiche.
+// Photo de profil : exigée par l'API à la création d'un agent ou d'un chef d'équipe (envoi en multipart),
+// facultative pour un superviseur général. Les comptes back-office se créent toujours sans photo ; elle se change ensuite depuis la fiche.
 // Aucun contrôle côté client : le serveur vérifie la photo (présence, type, taille) et son message est affiché tel quel.
 const photo = ref<File | File[] | null>(null)
 const photoFile = computed(() => (Array.isArray(photo.value) ? photo.value[0] : photo.value) ?? undefined)
 const photoPreview = ref<string>()
-const showPhoto = computed(() => !props.user && roleCanHaveTeam.value)
+const showPhoto = computed(() => !props.user && isMobileAccount.value)
 // L'URL d'aperçu est libérée au changement de fichier comme au démontage (arrêt du watcher).
 watch(photoFile, (file, _old, onCleanup) => {
   const url = file?.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
@@ -65,7 +67,8 @@ watch(photoFile, (file, _old, onCleanup) => {
 })
 watch(data, () => emit('dirtyChange', true), { deep: true })
 watch(() => data.role, () => {
-  if (!roleCanHaveTeam.value) { data.teamId = undefined; photo.value = null }
+  if (!roleCanHaveTeam.value) data.teamId = undefined
+  if (!showPhoto.value) photo.value = null
 })
 async function submit() {
   const result = await form.value?.validate()
@@ -103,7 +106,7 @@ async function submit() {
             prepend-inner-icon="mdi-camera"
             show-size
             clearable
-            hint="Visage bien visible — JPEG, PNG ou WebP, 5 Mo maximum"
+            :hint="data.role === 'generalSupervisor' ? 'Facultative — visage bien visible, JPEG, PNG ou WebP, 5 Mo maximum' : 'Visage bien visible — JPEG, PNG ou WebP, 5 Mo maximum'"
             persistent-hint
           />
         </div>
@@ -126,6 +129,9 @@ async function submit() {
           :hint="data.role === 'teamLeader' ? 'Facultatif — le chef sera rattaché à l’équipe dont il prendra la tête.' : 'Facultatif — l’agent pourra être ajouté à une équipe plus tard.'"
           persistent-hint
         />
+        <v-alert v-if="!user && data.role === 'generalSupervisor'" type="info" variant="tonal" density="compact" class="md:col-span-2 mt-2">
+          Le superviseur général utilise l’application mobile : il l’activera sur son téléphone avec son matricule et le code SMS reçu. Ni e-mail ni mot de passe.
+        </v-alert>
       </v-card-text>
     </v-card>
     <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -138,7 +144,7 @@ async function submit() {
                     color="primary"
                     size="large"
                     prepend-icon="mdi-content-save-outline"
-                    :loading="loading">{{ submitLabel ?? (user ? 'Enregistrer les modifications' : 'Créer et inviter') }}</v-btn>
+                    :loading="loading">{{ submitLabel ?? (user ? 'Enregistrer les modifications' : isMobileAccount ? 'Créer le compte' : 'Créer et inviter') }}</v-btn>
                   </div>
   </v-form>
 </template>

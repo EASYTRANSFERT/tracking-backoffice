@@ -19,7 +19,7 @@ import type { EnterpriseUser, Mission, Site, Team } from '@/types/administrator'
  * dans une mission, il ne voit que ceux-là.
  *
  * Sert aussi le superviseur général : ses missions sont celles que GET /missions lui renvoie
- * (l'API les borne aux zones où il est désigné), ses sites ceux de ces missions.
+ * (l'API les borne aux zones où il est désigné), ses sites ceux de ces missions et ceux rattachés à ses zones.
  */
 export const useSupervisorStore = defineStore('supervisor', () => {
   const authStore = useAuthStore()
@@ -87,7 +87,9 @@ export const useSupervisorStore = defineStore('supervisor', () => {
       .filter((mission) => !zonesLoaded || !mission.zoneId || activeZoneIds.has(mission.zoneId))
       .sort((a, b) => (b.startAt ?? '').localeCompare(a.startAt ?? ''))
     const missionIds = new Set(missions.value.map((mission) => mission.id))
-    sites.value = allSites.map((site) => mapSite(site)).filter((site) => site.missionId && missionIds.has(site.missionId))
+    // Sites des missions de ses zones, et sites rattachés eux-mêmes à l'une de ses zones actives.
+    sites.value = allSites.map((site) => mapSite(site)).filter((site) =>
+      (site.missionId && missionIds.has(site.missionId)) || (site.zoneId && (!zonesLoaded || activeZoneIds.has(site.zoneId))))
     hasLoaded.value = true
   }
 

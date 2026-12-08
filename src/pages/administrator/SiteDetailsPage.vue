@@ -13,6 +13,8 @@ import { useSiteQrCode } from '@/composables/useSiteQrCode'
 import { getApiErrorMessage } from '@/utils/api-error'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
+import { useZoneStore } from '@/stores/zone.store'
+import { siteZoneName } from '@/utils/site-zone'
 import type { Team } from '@/types/administrator'
 
 const route = useRoute()
@@ -23,6 +25,10 @@ const loading = ref(true)
 const archiving = ref(false)
 const site = computed(() => store.getSiteById(route.params.siteId as string))
 const mission = computed(() => site.value?.missionId ? store.getMissionById(site.value.missionId) : undefined)
+const zoneStore = useZoneStore()
+// Nom de la zone d'après la liste des zones (chargée une fois) ; « — » sans zone.
+const zoneName = computed(() => siteZoneName(site.value?.zoneId, zoneStore.zones))
+zoneStore.loadZones().catch(() => undefined)
 
 // Suivi du paramètre (et non au montage seulement) : un lien de réaffectation mène d'un site à un autre sans recréer la page.
 watch(() => route.params.siteId, async (siteId) => {
@@ -105,6 +111,7 @@ watch(() => site.value?.teamId, async (teamId) => {
             <div class="sm:col-span-2"><p class="text-xs text-[#848484]">Description de l’emplacement</p><p class="mt-1 font-medium">{{ site.locationDescription || '—' }}</p></div>
             <div><p class="text-xs text-[#848484]">Équipe</p><p class="mt-1 font-medium">{{ team?.name ?? (site.teamId ? '…' : 'Aucune équipe affectée') }}</p></div>
             <div><p class="text-xs text-[#848484]">Mission</p><p class="mt-1 font-medium">{{ mission ? `${mission.code} · ${mission.title}` : site.missionId || 'Aucune mission' }}</p></div>
+            <div><p class="text-xs text-[#848484]">Zone</p><p class="mt-1 font-medium">{{ zoneName }}</p></div>
           </v-card-text>
           <v-divider />
           <v-card-actions v-if="site.status !== 'inactive'" class="px-6 py-4">

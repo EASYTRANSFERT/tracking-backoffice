@@ -47,8 +47,9 @@ export const mockCallerId = (request: Request) => request.headers.get('Authoriza
 export function createZoneMock(data: ZoneMockData) {
   const hasRole = (userId: string | undefined, role: UserResponse['roles'][number]) =>
     data.users().some((user) => user.id === userId && user.roles.includes(role))
-  const isActiveGeneralSupervisor = (userId: string) =>
-    data.users().some((user) => user.id === userId && user.status === 'ACTIVE' && user.roles.includes('GENERAL_SUPERVISOR'))
+  // Un superviseur général en attente d'activation peut déjà être désigné ; un compte désactivé, non.
+  const isDesignableGeneralSupervisor = (userId: string) =>
+    data.users().some((user) => user.id === userId && user.status !== 'DISABLED' && user.roles.includes('GENERAL_SUPERVISOR'))
   const activeZoneIdsOf = (userId: string) =>
     new Set(zones.filter((zone) => zone.status === 'ACTIVE' && zone.generalSupervisorUserIds.includes(userId)).map((zone) => zone.id))
 
@@ -64,7 +65,9 @@ export function createZoneMock(data: ZoneMockData) {
     const inScope = missionScope(request)
     if (!inScope) return null
     const missionIds = new Set(data.missions().filter(inScope).map((mission) => mission.id))
-    return (site) => Boolean(site.missionId && missionIds.has(site.missionId))
+    const zoneIds = activeZoneIdsOf(mockCallerId(request)!)
+    // Sites des missions de ses zones, et sites rattachés eux-mêmes à l'une de ses zones actives.
+    return (site) => Boolean((site.missionId && missionIds.has(site.missionId)) || (site.zoneId && zoneIds.has(site.zoneId)))
   }
 
   /** Journal : les actions des superviseurs, chefs d'équipe et agents des missions de ses zones, et les siennes. */
@@ -92,10 +95,26 @@ export function createZoneMock(data: ZoneMockData) {
     return undefined
   }
 
+  /**
+   * Contrôle du zoneId d'un site (POST /sites, PATCH /sites/:id) : zone connue et active, et, pour un superviseur
+   * général (droit délégué Sites › Créer / Modifier), l'une de ses zones (403 DELEGATION_OUT_OF_SCOPE sur `zoneId`).
+   */
+  function siteZoneProblem(zoneId: string | null | undefined, request: Request, problem: Problem): Response | undefined {
+    if (zoneId === null) return problem(400, 'VALIDATION_FAILED', 'La zone d’un site ne peut pas encore être retirée.')
+    const zoneError = zoneProblem(zoneId, problem)
+    if (zoneError || !zoneId) return zoneError
+    const callerId = mockCallerId(request)
+    if (callerId && hasRole(callerId, 'GENERAL_SUPERVISOR') && !zones.find((zone) => zone.id === zoneId)?.generalSupervisorUserIds.includes(callerId)) {
+      const body = { title: 'DELEGATION_OUT_OF_SCOPE', status: 403, detail: 'Cette zone n’est pas dans votre périmètre.', code: 'DELEGATION_OUT_OF_SCOPE', extensions: { field: 'zoneId' } }
+      return HttpResponse.json(body, { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
+    }
+    return undefined
+  }
+
   function handlers(api: (path: string) => string, problem: Problem, page: Page) {
     const nameTaken = (name: string, exceptId?: string) =>
       zones.some((zone) => zone.id !== exceptId && zone.name.trim().toLocaleLowerCase('fr') === name.trim().toLocaleLowerCase('fr'))
-    const invalidSupervisors = (ids: string[] = []) => ids.some((id) => !isActiveGeneralSupervisor(id))
+    const invalidSupervisors = (ids: string[] = []) => ids.some((id) => !isDesignableGeneralSupervisor(id))
     const adminOnly = (request: Request) => hasRole(mockCallerId(request), 'ADMIN') ? undefined : problem(403, 'FORBIDDEN', 'Réservé à l’administrateur.')
     const visibleZones = (request: Request) => {
       const callerId = mockCallerId(request)
@@ -116,6 +135,16 @@ export function createZoneMock(data: ZoneMockData) {
       http.get(api('/zones/:id'), ({ params, request }) => {
         const zone = visibleZones(request).find((item) => item.id === String(params.id))
         return zone ? HttpResponse.json(zone) : problem(404, 'NOT_FOUND', 'Zone introuvable ou hors périmètre.')
+      }),
+      // Sites qui portent eux-mêmes ce zoneId, bornés au périmètre de l'appelant ; une zone archivée reste consultable.
+      http.get(api('/zones/:id/sites'), ({ params, request }) => {
+        const zone = visibleZones(request).find((item) => item.id === String(params.id))
+        if (!zone) return problem(404, 'NOT_FOUND', 'Zone introuvable ou hors périmètre.')
+        const query = new URL(request.url).searchParams
+        const inScope = siteScope(request)
+        const items = data.sites().filter((site) => site.zoneId === zone.id && (!inScope || inScope(site))
+          && (['status', 'missionId', 'teamId', 'managerId'] as const).every((key) => !query.get(key) || site[key] === query.get(key)))
+        return HttpResponse.json(page(request, items))
       }),
       http.post(api('/zones'), async ({ request }) => {
         const forbidden = adminOnly(request)
@@ -161,5 +190,5 @@ export function createZoneMock(data: ZoneMockData) {
     ]
   }
 
-  return { missionScope, siteScope, auditScope, zoneProblem, handlers }
+  return { missionScope, siteScope, auditScope, zoneProblem, siteZoneProblem, handlers }
 }

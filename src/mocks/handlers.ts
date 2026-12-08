@@ -105,6 +105,8 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
   managerId: site.managerId,
   // Vridi et Bouaké pour l'équipe Nord (destination d'une réaffectation), Yopougon pour l'équipe Sud.
   teamId: ({ 'site-1': 'team-1', 'site-2': 'team-2', 'site-3': 'team-1' } as Record<string, string>)[site.id],
+  // Zone (commune) du site : Cocody pour Vridi, le Plateau (archivée, toujours consultable) pour Yopougon ; Bouaké n'en a pas.
+  zoneId: ({ 'site-1': 'zone-cocody', 'site-2': 'zone-plateau' } as Record<string, string>)[site.id],
   status: 'ACTIVE',
   createdAt: site.createdAt,
   updatedAt: site.createdAt,
@@ -113,7 +115,7 @@ const sites: SiteResponse[] = mockSites.map((site) => ({
 sites.push({
   id: 'site-section-1', missionId: mockMissions[0]!.id, name: 'Voie Siporex', address: 'Yopougon', kind: 'SECTION',
   path: [[5.3401, -4.0712], [5.3409, -4.0698], [5.3416, -4.0681]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
-  radiusM: 100, managerId: 'user-2', teamId: 'team-2', status: 'ACTIVE', createdAt: '2026-09-05T08:00:00Z', updatedAt: '2026-09-05T08:00:00Z',
+  radiusM: 100, managerId: 'user-2', teamId: 'team-2', zoneId: 'zone-yopougon', status: 'ACTIVE', createdAt: '2026-09-05T08:00:00Z', updatedAt: '2026-09-05T08:00:00Z',
 })
 // QR factice (PNG 1×1) : le vrai visuel est produit par l'API.
 const mockQrImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
@@ -264,7 +266,7 @@ export const handlers = [
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const inScope = zoneMock.siteScope(request)
-    const filtered = sites.filter((site) => (!inScope || inScope(site)) && (['status', 'missionId', 'teamId', 'managerId'] as const)
+    const filtered = sites.filter((site) => (!inScope || inScope(site)) && (['status', 'missionId', 'teamId', 'managerId', 'zoneId'] as const)
       .every((key) => !params.get(key) || site[key] === params.get(key)))
     return HttpResponse.json(page(request, filtered))
   }),
@@ -279,12 +281,15 @@ export const handlers = [
     const failure = geometryProblem(kind, payload)
     if (failure) return geometryFailure(failure)
     if (!payload.address && !payload.locationDescription) return problem(400, 'VALIDATION_FAILED', 'Renseignez l’adresse ou la description de l’emplacement.')
+    const zoneError = zoneMock.siteZoneProblem(payload.zoneId, request, problem)
+    if (zoneError) return zoneError
     const timestamp = now()
     const site: SiteResponse = {
       id: `sit_${Date.now()}`, missionId: payload.missionId, teamId: payload.teamId, name: payload.name,
       address: payload.address, locationDescription: payload.locationDescription, kind,
       ...(kind === 'SECTION' ? { path: payload.path } : { area: payload.area }),
       radiusM: payload.toleranceRadius ?? 100, managerId: payload.responsibleId, status: 'ACTIVE', createdAt: timestamp, updatedAt: timestamp,
+      ...(payload.zoneId ? { zoneId: payload.zoneId } : {}),
     }
     sites.unshift(site)
     return HttpResponse.json(site, { status: 201 })
@@ -299,6 +304,10 @@ export const handlers = [
     if (failure) return geometryFailure(failure)
     const { responsibleId, toleranceRadius, ...payload } = body
     if (payload.missionId && site.missionId && payload.missionId !== site.missionId) return problem(409, 'CONFLICT', 'Ce site est déjà rattaché à une mission.')
+    if ('zoneId' in payload && payload.zoneId !== site.zoneId) {
+      const zoneError = zoneMock.siteZoneProblem(payload.zoneId as string | null | undefined, request, problem)
+      if (zoneError) return zoneError
+    }
     Object.assign(site, payload, { updatedAt: now() })
     if (responsibleId) site.managerId = responsibleId
     if (toleranceRadius) site.radiusM = toleranceRadius
@@ -366,7 +375,9 @@ export const handlers = [
     const { roles } = (await request.json()) as { roles?: UserResponse['roles'] }
     if (!roles?.length || roles.some((role) => !['SUPERVISOR', 'GENERAL_SUPERVISOR', 'TEAM_LEAD', 'AGENT'].includes(role))) return problem(403, 'ROLE_NOT_ASSIGNABLE', 'Ce rôle n’est pas attribuable.')
     if (user.roles.includes('ADMIN')) return problem(409, 'LAST_ADMIN_REQUIRED', 'L’entreprise doit garder un administrateur.')
-    Object.assign(user, { roles, updatedAt: now() })
+    // Devenir superviseur général impose une nouvelle activation mobile.
+    const becomesGeneralSupervisor = roles.includes('GENERAL_SUPERVISOR') && !user.roles.includes('GENERAL_SUPERVISOR') && user.status === 'ACTIVE'
+    Object.assign(user, { roles, updatedAt: now() }, becomesGeneralSupervisor ? { status: 'PENDING_ACTIVATION' } : {})
     return HttpResponse.json(user)
   }),
   http.post(api('/users/:id/device-replacement'), async ({ params, request }) => {
@@ -375,7 +386,7 @@ export const handlers = [
     }
     const user = users.find((item) => item.id === String(params.id))
     if (!user) return problem(404, 'NOT_FOUND', 'Utilisateur introuvable.')
-    if (user.status === 'DISABLED' || !user.roles.some((role) => ['AGENT', 'TEAM_LEAD'].includes(role))) {
+    if (user.status === 'DISABLED' || !user.roles.some((role) => ['AGENT', 'TEAM_LEAD', 'GENERAL_SUPERVISOR'].includes(role))) {
       return problem(409, 'DEVICE_REPLACEMENT_NOT_ALLOWED', 'Ce compte n’a pas de téléphone, ou il est désactivé.')
     }
     const { reason } = ((await request.json().catch(() => ({}))) ?? {}) as DeviceReplacementRequest
@@ -680,6 +691,21 @@ export const handlers = [
     tenants[index] = { ...tenants[index]!, ...payload, updatedAt: now() }
     return HttpResponse.json(tenants[index])
   }),
+  http.put(api('/platform/tenants/:id/logo'), async ({ params, request }) => {
+    const tenant = tenants.find((item) => item.id === String(params.id))
+    if (!tenant) return problem(404, 'NOT_FOUND', "L’entreprise demandée n’existe pas.")
+    const logo = (await request.formData()).get('logo')
+    if (!(logo instanceof File)) return problem(400, 'TENANT_LOGO_REQUIRED', 'Aucun logo reçu.')
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(logo.type)) return problem(400, 'TENANT_LOGO_INVALID', 'Le logo doit être une image PNG, JPEG ou WebP.')
+    Object.assign(tenant, { logoUrl: URL.createObjectURL(logo), logoUrlExpiresIn: 300, logoUpdatedAt: now(), updatedAt: now() })
+    return HttpResponse.json(tenant)
+  }),
+  http.delete(api('/platform/tenants/:id/logo'), ({ params }) => {
+    const tenant = tenants.find((item) => item.id === String(params.id))
+    if (!tenant) return problem(404, 'NOT_FOUND', "L’entreprise demandée n’existe pas.")
+    Object.assign(tenant, { logoUrl: null, logoUrlExpiresIn: null, logoUpdatedAt: now(), updatedAt: now() })
+    return HttpResponse.json(tenant)
+  }),
   http.post(api('/platform/tenants/:id/activate'), ({ params }) => updateTenantStatus(String(params.id), 'ACTIVE')),
   http.post(api('/platform/tenants/:id/suspend'), async ({ params, request }) => {
     const payload = (await request.json()) as SuspendTenantRequest
@@ -787,12 +813,17 @@ export const handlers = [
     const form = isMultipart ? await request.formData() : undefined
     const payload = form ? (Object.fromEntries([...form.entries()].filter(([key]) => key !== 'photo')) as unknown as CreateUserRequest) : (await request.json()) as CreateUserRequest
     const roles = [payload.role].flat()
+    // Superviseur général : compte mobile, jamais de mot de passe.
+    if (roles.includes('GENERAL_SUPERVISOR') && payload.password) {
+      return HttpResponse.json({ title: 'VALIDATION_FAILED', status: 400, code: 'VALIDATION_FAILED', detail: 'Un superviseur général n’a pas de mot de passe : il active l’application mobile.', field: 'password', extensions: { field: 'password' } }, { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    }
     const photo = form?.get('photo')
     if (roles.some((role) => role === 'AGENT' || role === 'TEAM_LEAD') && !(photo instanceof File)) return problem(400, 'PROFILE_PHOTO_REQUIRED', 'Ajoutez une photo de profil pour un chef d’équipe ou un agent.')
     const photoError = photo instanceof File ? mockPhotoProblem(photo) : undefined
     if (photoError) return photoError
     const timestamp = now()
-    const user: UserResponse = { id: `user-${Date.now()}`, matricule: generatedMatricule(), names: payload.names, email: payload.email, phone: payload.phone, roles, teamId: payload.teamId, status: 'PENDING_ACTIVATION', createdAt: timestamp, updatedAt: timestamp, ...(photo instanceof File ? mockPhotoUrl(photo) : {}) }
+    const mobileOnly = roles.includes('GENERAL_SUPERVISOR')
+    const user: UserResponse = { id: `user-${Date.now()}`, matricule: generatedMatricule(), names: payload.names, email: mobileOnly ? undefined : payload.email, phone: payload.phone, roles, teamId: mobileOnly ? undefined : payload.teamId, status: 'PENDING_ACTIVATION', createdAt: timestamp, updatedAt: timestamp, ...(photo instanceof File ? mockPhotoUrl(photo) : {}) }
     users.unshift(user)
     return HttpResponse.json(user, { status: 201 })
   }),

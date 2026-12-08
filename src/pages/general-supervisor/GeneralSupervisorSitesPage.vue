@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import PageHeader from '@/Components/layout/PageHeader.vue'
@@ -8,7 +8,9 @@ import NoZoneAlert from '@/Components/zones/NoZoneAlert.vue'
 import { useGeneralSupervisorScope } from '@/composables/useGeneralSupervisorScope'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
+import { useZoneStore } from '@/stores/zone.store'
 import { nameOr } from '@/utils/people'
+import { ALL_ZONES, filterSitesByZone, siteZoneName, zoneFilterItems } from '@/utils/site-zone'
 import type { Site } from '@/types/administrator'
 
 const router = useRouter()
@@ -20,6 +22,13 @@ const { sites, isLoading, hasNoZone } = useGeneralSupervisorScope()
 const supervisorIdOf = (site: Site) => (site.missionId ? supervisorStore.getMissionById(site.missionId)?.supervisorUserId : undefined) ?? site.managerId
 const supervisorName = (site: Site) => nameOr(administratorStore.findUser(supervisorIdOf(site)), 'Non renseigné')
 watch(sites, (list) => { administratorStore.ensureUsers(list.map(supervisorIdOf)).catch(() => undefined) }, { immediate: true })
+
+// Ses zones seulement (GET /zones est borné à son périmètre, chargé par useGeneralSupervisorScope) ; ses sites sont déjà tous chargés.
+const zoneStore = useZoneStore()
+const zoneFilter = ref(ALL_ZONES)
+const zoneItems = computed(() => zoneFilterItems(zoneStore.activeZones))
+const zoneName = (site: Site) => siteZoneName(site.zoneId, zoneStore.zones)
+const displayedSites = computed(() => filterSitesByZone(sites.value, zoneFilter.value))
 
 const view = (site: Site) => router.push({ name: 'general-supervisor-planning', query: { siteId: site.id } })
 </script>
@@ -33,6 +42,6 @@ const view = (site: Site) => router.push({ name: 'general-supervisor-planning', 
     </PageHeader>
     <NoZoneAlert v-if="hasNoZone" />
     <v-progress-linear v-if="isLoading" indeterminate color="primary" class="mb-4" />
-    <SiteTable :sites="sites" :supervisor-name="supervisorName" readonly @view="view" />
+    <SiteTable v-model:zone-id="zoneFilter" :sites="displayedSites" :supervisor-name="supervisorName" :zone-name="zoneName" :zone-items="zoneItems" readonly @view="view" />
   </div>
 </template>

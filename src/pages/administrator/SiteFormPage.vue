@@ -7,10 +7,11 @@ import QrCodeCard from '@/Components/sites/QrCodeCard.vue';
 import SiteForm from '@/Components/sites/SiteForm.vue';
 import { useSiteQrCode } from '@/composables/useSiteQrCode';
 import { getApiErrorMessage } from '@/utils/api-error';
-import { delegationErrorMessage } from '@/utils/permission-error'
+import { siteZoneErrorMessage } from '@/utils/site-zone'
 import { siteGeometryError } from '@/utils/site-geometry-error'
 import { useAdministratorStore } from '@/stores/administrator.store';
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store';
+import { useZoneStore } from '@/stores/zone.store'
 import type { SiteInput } from '@/types/administrator'
 
 const route = useRoute();
@@ -18,6 +19,8 @@ const router = useRouter();
 const store = useAdministratorStore();
 const feedback = useUiFeedbackStore();
 const { supervisors, missions, teamOptions } = storeToRefs(store);
+const zoneStore = useZoneStore()
+const { zones, zoneOptions, isZoneOptionsLoading } = storeToRefs(zoneStore)
 const { generatingId, printingId, printedIds, generate, print } = useSiteQrCode();
 
 const id = computed(() => route.params.siteId as string | undefined);
@@ -58,6 +61,10 @@ const geometryError = ref<string | null>(null)
 
 onMounted(
   async () => {
+    // Zones proposées (actives) et toutes les zones (nom de la zone actuelle si elle a été archivée) :
+    // leur échec ne bloque pas le formulaire, la zone étant facultative.
+    Promise.all([zoneStore.loadZoneOptions(), zoneStore.loadZones()])
+      .catch((error) => feedback.error(getApiErrorMessage(error, 'Impossible de charger les zones.')))
     try {
       await Promise.all(
         [store.loadDirectory(),
@@ -92,7 +99,7 @@ async function submit(payload: SiteInput) {
     } catch (error) {
       dirty.value = true;
       geometryError.value = siteGeometryError(error)
-      if (!geometryError.value) feedback.error(delegationErrorMessage(error, 'Impossible d’enregistrer le site.'))
+      if (!geometryError.value) feedback.error(siteZoneErrorMessage(error, 'Impossible d’enregistrer le site.'))
       } finally { loading.value = false } }
 </script>
 <template>
@@ -113,6 +120,9 @@ async function submit(payload: SiteInput) {
                          :default-mission-id="fromMissionId"
                          :loading="loading"
                          :geometry-error="geometryError"
+                         :zones="zoneOptions"
+                         :known-zones="zones"
+                         :zones-loading="isZoneOptionsLoading"
                          :created="Boolean(createdSite)" @submit="submit"
                          @cancel="router.back()" @dirty-change="dirty = $event">
           <template #created>
