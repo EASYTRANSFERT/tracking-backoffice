@@ -129,7 +129,7 @@ async function submit() {
           </div>
           <div v-else class="space-y-2">
             <p class="text-sm font-medium text-[#292d38]">Type de site</p>
-            <v-btn-toggle v-model="data.kind" mandatory color="primary" variant="outlined" divided aria-label="Type de site">
+            <v-btn-toggle v-model="data.kind" mandatory color="primary" variant="outlined" class="gap-3" aria-label="Type de site">
               <v-btn v-for="item in kindItems" :key="item.value" :value="item.value" :prepend-icon="item.icon">{{ item.title }}</v-btn>
             </v-btn-toggle>
           </div>
