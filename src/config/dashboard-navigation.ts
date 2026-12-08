@@ -151,6 +151,12 @@ export const dashboardNavigation: NavigationItem[] = [
     allowedRoles: ['generalSupervisor'],
   },
   {
+    title: 'Zones',
+    routeName: 'general-supervisor-zones',
+    icon: 'mdi-map-legend',
+    allowedRoles: ['generalSupervisor'],
+  },
+  {
     title: 'Sites',
     routeName: 'general-supervisor-sites',
     icon: 'mdi-map-marker-radius-outline',

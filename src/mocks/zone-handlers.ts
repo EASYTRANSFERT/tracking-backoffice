@@ -5,7 +5,7 @@ import type { MissionResponse } from '@/types/mission'
 import type { SiteResponse } from '@/types/site'
 import type { TeamResponse } from '@/types/team'
 import type { UserResponse } from '@/types/user'
-import type { CreateZoneRequest, SetZoneGeneralSupervisorsRequest, UpdateZoneRequest, ZoneResponse } from '@/types/zone'
+import type { CommuneBoundary, CommuneRef, CommuneSearchResult, CreateZoneRequest, GeoJsonPosition, SetZoneGeneralSupervisorsRequest, UpdateZoneRequest, ZoneCommune, ZoneResponse } from '@/types/zone'
 
 type Problem = (status: number, code: string, detail: string) => Response
 type Page = <T>(request: Request, items: T[]) => { items: T[]; nextCursor: string | null }
@@ -29,8 +29,27 @@ export const mockMissionZoneIds: Record<string, string> = {
   'mission-4': 'zone-plateau',
 }
 
+/** Contour rectangulaire fermé (GeoJSON : longitude, latitude). */
+const box = (west: number, south: number, east: number, north: number): GeoJsonPosition[] =>
+  [[west, south], [east, south], [east, north], [west, north], [west, south]]
+
+/** Annuaire fictif des communes (limites simplifiées) ; « Koumassi » a un homonyme près de Bondoukou. */
+export const mockCommunes: CommuneSearchResult[] = [
+  { name: 'Koumassi', displayName: 'Koumassi, Abidjan, Côte d’Ivoire', osmType: 'relation', osmId: 3377741, boundary: { type: 'Polygon', coordinates: [box(-3.975, 5.278, -3.93, 5.312)] } },
+  { name: 'Koumassi', displayName: 'Koumassi, Bondoukou, Gontougo, Côte d’Ivoire', osmType: 'node', osmId: 2589043311, boundary: { type: 'Polygon', coordinates: [box(-2.81, 8.03, -2.79, 8.05)] } },
+  { name: 'Cocody', displayName: 'Cocody, Abidjan, Côte d’Ivoire', osmType: 'relation', osmId: 3377738, boundary: { type: 'MultiPolygon', coordinates: [[box(-4.02, 5.33, -3.93, 5.40)], [box(-3.99, 5.315, -3.97, 5.325)]] } },
+  { name: 'Yopougon', displayName: 'Yopougon, Abidjan, Côte d’Ivoire', osmType: 'relation', osmId: 3377745, boundary: { type: 'Polygon', coordinates: [box(-4.12, 5.31, -4.04, 5.38)] } },
+  { name: 'Plateau', displayName: 'Le Plateau, Abidjan, Côte d’Ivoire', osmType: 'relation', osmId: 3377743, boundary: { type: 'Polygon', coordinates: [box(-4.03, 5.315, -4.01, 5.33)] } },
+  { name: 'Port-Bouët', displayName: 'Port-Bouët, Abidjan, Côte d’Ivoire', osmType: 'relation', osmId: 3377744, boundary: { type: 'Polygon', coordinates: [box(-4.03, 5.24, -3.9, 5.28)] } },
+]
+const findCommune = (ref?: CommuneRef | null) => mockCommunes.find((item) => ref && item.osmType === ref.osmType && item.osmId === ref.osmId)
+const toZoneCommune = ({ name, displayName, osmType, osmId, boundary }: CommuneSearchResult): ZoneCommune => ({ name, displayName, osmType, osmId, boundary: boundary as CommuneBoundary })
+/** La liste ne porte pas les limites des communes ; le détail, oui. */
+const listed = (zone: ZoneResponse): ZoneResponse => zone.commune ? { ...zone, commune: { ...zone.commune, boundary: undefined } } : zone
+const normalized = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr')
+
 const zones: ZoneResponse[] = [
-  { id: 'zone-cocody', name: 'Commune de Cocody', description: 'Missions de salubrité de la commune de Cocody.', status: 'ACTIVE', generalSupervisorUserIds: [MOCK_GENERAL_SUPERVISOR_ID], createdAt: '2026-09-01T08:00:00.000Z', updatedAt: '2026-09-01T08:00:00.000Z' },
+  { id: 'zone-cocody', name: 'Commune de Cocody', description: 'Missions de salubrité de la commune de Cocody.', status: 'ACTIVE', commune: toZoneCommune(mockCommunes[2]!), generalSupervisorUserIds: [MOCK_GENERAL_SUPERVISOR_ID], createdAt: '2026-09-01T08:00:00.000Z', updatedAt: '2026-09-01T08:00:00.000Z' },
   { id: 'zone-yopougon', name: 'Commune de Yopougon', description: 'Dépôts et marchés de Yopougon.', status: 'ACTIVE', generalSupervisorUserIds: [MOCK_OTHER_GENERAL_SUPERVISOR_ID], createdAt: '2026-09-01T08:00:00.000Z', updatedAt: '2026-09-01T08:00:00.000Z' },
   // Zone archivée : ses missions ne sont plus visibles de son superviseur général.
   { id: 'zone-plateau', name: 'Commune du Plateau', description: null, status: 'ARCHIVED', generalSupervisorUserIds: [MOCK_GENERAL_SUPERVISOR_ID], archivedAt: '2026-10-20T08:00:00.000Z', createdAt: '2026-09-01T08:00:00.000Z', updatedAt: '2026-10-20T08:00:00.000Z' },
@@ -130,7 +149,17 @@ export function createZoneMock(data: ZoneMockData) {
     return [
       http.get(api('/zones'), ({ request }) => {
         const status = new URL(request.url).searchParams.get('status')
-        return HttpResponse.json(page(request, visibleZones(request).filter((zone) => !status || zone.status === status)))
+        const result = page(request, visibleZones(request).filter((zone) => !status || zone.status === status))
+        return HttpResponse.json({ ...result, items: result.items.map(listed) })
+      }),
+      // Avant /zones/:id. Réservé à l'administrateur ; « panne » simule l'annuaire indisponible.
+      http.get(api('/zones/communes'), ({ request }) => {
+        const forbidden = adminOnly(request)
+        if (forbidden) return forbidden
+        const query = (new URL(request.url).searchParams.get('query') ?? '').trim()
+        if (query.length < 2 || query.length > 100) return problem(400, 'VALIDATION_FAILED', 'La recherche doit compter de 2 à 100 caractères.')
+        if (normalized(query) === 'panne') return problem(503, 'GEOCODER_UNAVAILABLE', 'L’annuaire des communes ne répond pas.')
+        return HttpResponse.json({ items: mockCommunes.filter((item) => normalized(item.displayName).includes(normalized(query))).slice(0, 5) })
       }),
       http.get(api('/zones/:id'), ({ params, request }) => {
         const zone = visibleZones(request).find((item) => item.id === String(params.id))
@@ -153,8 +182,11 @@ export function createZoneMock(data: ZoneMockData) {
         if (!payload.name?.trim()) return problem(400, 'VALIDATION_FAILED', 'Le nom de la zone est obligatoire.')
         if (nameTaken(payload.name)) return problem(409, 'ZONE_NAME_TAKEN', 'Une zone porte déjà ce nom.')
         if (invalidSupervisors(payload.generalSupervisorUserIds)) return problem(409, 'ZONE_SUPERVISOR_INVALID', 'Superviseur général invalide.')
+        if (!payload.commune) return problem(400, 'VALIDATION_FAILED', 'La commune de la zone est obligatoire.')
+        const commune = findCommune(payload.commune)
+        if (!commune) return problem(422, 'COMMUNE_NOT_FOUND', 'Commune introuvable dans l’annuaire.')
         const timestamp = now()
-        const zone: ZoneResponse = { id: `zone-${Date.now()}`, name: payload.name.trim(), description: payload.description ?? null, status: 'ACTIVE', generalSupervisorUserIds: [...new Set(payload.generalSupervisorUserIds ?? [])], createdAt: timestamp, updatedAt: timestamp }
+        const zone: ZoneResponse = { id: `zone-${Date.now()}`, name: payload.name.trim(), description: payload.description ?? null, status: 'ACTIVE', commune: toZoneCommune(commune), generalSupervisorUserIds: [...new Set(payload.generalSupervisorUserIds ?? [])], createdAt: timestamp, updatedAt: timestamp }
         zones.push(zone)
         return HttpResponse.json(zone, { status: 201 })
       }),
@@ -166,7 +198,13 @@ export function createZoneMock(data: ZoneMockData) {
         const payload = (await request.json()) as UpdateZoneRequest
         if (payload.name !== undefined && !payload.name.trim()) return problem(400, 'VALIDATION_FAILED', 'Le nom de la zone est obligatoire.')
         if (payload.name && nameTaken(payload.name, zone.id)) return problem(409, 'ZONE_NAME_TAKEN', 'Une zone porte déjà ce nom.')
-        Object.assign(zone, payload, { updatedAt: now() })
+        const { commune: communeRef, ...fields } = payload
+        if (communeRef) {
+          const commune = findCommune(communeRef)
+          if (!commune) return problem(422, 'COMMUNE_NOT_FOUND', 'Commune introuvable dans l’annuaire.')
+          zone.commune = toZoneCommune(commune)
+        }
+        Object.assign(zone, fields, { updatedAt: now() })
         return HttpResponse.json(zone)
       }),
       http.put(api('/zones/:id/general-supervisors'), async ({ params, request }) => {

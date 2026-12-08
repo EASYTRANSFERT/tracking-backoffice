@@ -29,6 +29,7 @@ const missionCount = (zoneId: string) => administratorStore.missions.filter((mis
 
 const columns: AppDataTableColumn[] = [
   { key: 'name', title: 'Zone' },
+  { key: 'commune', title: 'Commune', cellClass: 'text-sm text-[#535865]' },
   { key: 'supervisors', title: 'Superviseurs généraux' },
   { key: 'missions', title: 'Missions', class: 'w-24', cellClass: 'text-sm text-[#535865]' },
   { key: 'status', title: 'Statut', class: 'w-32' },
@@ -102,12 +103,12 @@ async function archive(zone: ZoneResponse) {
       :columns="columns"
       :loading="isLoading"
       :reset-on="[status]"
-      :search-text="(zone) => [zone.name, zone.description, ...zone.generalSupervisorUserIds.map(supervisorName)]"
+      :search-text="(zone) => [zone.name, zone.description, zone.commune?.displayName, ...zone.generalSupervisorUserIds.map(supervisorName)]"
       search-placeholder="Rechercher une zone"
       title="Zones de missions"
       subtitle="Une zone archivée ne montre plus rien à ses superviseurs généraux."
       label="zones"
-      table-class="min-w-[880px]"
+      table-class="min-w-[1040px]"
       empty-icon="mdi-map-legend"
       clickable
       empty-title="Aucune zone"
@@ -125,6 +126,10 @@ async function archive(zone: ZoneResponse) {
             <p class="line-clamp-1 max-w-[320px] text-xs text-[#848484]">{{ zone.description || 'Aucune description' }}</p>
           </div>
         </div>
+      </template>
+      <template #cell-commune="{ item: zone }">
+        <span v-if="zone.commune">{{ zone.commune.displayName }}</span>
+        <v-chip v-else size="small" variant="tonal" color="warning" prepend-icon="mdi-map-marker-question-outline">Non cartographiée</v-chip>
       </template>
       <template #cell-supervisors="{ item: zone }">
         <div v-if="zone.generalSupervisorUserIds.length" class="flex flex-wrap gap-1 py-2">

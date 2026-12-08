@@ -117,6 +117,19 @@ sites.push({
   path: [[5.3401, -4.0712], [5.3409, -4.0698], [5.3416, -4.0681]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
   radiusM: 100, managerId: 'user-2', teamId: 'team-2', zoneId: 'zone-yopougon', status: 'ACTIVE', createdAt: '2026-09-05T08:00:00Z', updatedAt: '2026-09-05T08:00:00Z',
 })
+// Sites de la zone de Cocody (commune cartographiée) : une surface et un tronçon, pour la carte de la zone.
+sites.push(
+  {
+    id: 'site-cocody-market', missionId: mockMissions[0]!.id, name: 'Marché de Cocody', address: 'Boulevard Latrille, Cocody', kind: 'AREA',
+    area: [[5.3561, -3.9902], [5.3568, -3.9884], [5.3552, -3.9879], [5.3547, -3.9896]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
+    radiusM: 50, managerId: 'user-2', teamId: 'team-1', zoneId: 'zone-cocody', status: 'ACTIVE', createdAt: '2026-11-02T08:00:00Z', updatedAt: '2026-11-02T08:00:00Z',
+  },
+  {
+    id: 'site-cocody-canal', missionId: mockMissions[0]!.id, name: 'Caniveau de la Riviera', address: 'Riviera 2, Cocody', kind: 'SECTION',
+    path: [[5.3652, -3.9655], [5.3671, -3.9611], [5.3689, -3.9572]].map(([latitude, longitude]) => ({ latitude: latitude!, longitude: longitude! })),
+    radiusM: 30, managerId: 'user-2', teamId: 'team-2', zoneId: 'zone-cocody', status: 'ARCHIVED', createdAt: '2026-11-03T08:00:00Z', updatedAt: '2026-11-20T08:00:00Z',
+  },
+)
 // QR factice (PNG 1×1) : le vrai visuel est produit par l'API.
 const mockQrImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 

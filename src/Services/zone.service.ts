@@ -2,6 +2,7 @@ import { apiClient } from './api-client'
 import { idempotencyHeaders } from './request-headers'
 
 import type {
+  CommuneSearchResponse,
   CreateZoneRequest,
   SetZoneGeneralSupervisorsRequest,
   UpdateZoneRequest,
@@ -19,6 +20,12 @@ import type { SitePageResponse } from '@/types/site'
 export const zoneService = {
   async list(query: ZoneListQuery = {}): Promise<ZonePageResponse> {
     const response = await apiClient.get<ZonePageResponse>('/zones', { params: query })
+    return response.data
+  },
+
+  /** Communes de l'annuaire (2 à 100 caractères, 5 résultats au plus). Une requête par seconde au maximum. */
+  async searchCommunes(query: string): Promise<CommuneSearchResponse> {
+    const response = await apiClient.get<CommuneSearchResponse>('/zones/communes', { params: { query } })
     return response.data
   },
 
