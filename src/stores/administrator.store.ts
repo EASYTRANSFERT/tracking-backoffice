@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth.store'
 import { readRejectedImportReport } from '@/utils/matricule-import'
 import { listAllPages } from '@/utils/pagination'
 import { createGeometry, hasEnoughPoints, updateGeometry } from '@/utils/site-geometry'
+import { siteZonePayload } from '@/utils/site-zone'
 import type { EnterpriseUser, EnterpriseUserInput, Mission, MissionInput, Site, SiteInput, Team, TeamInput } from '@/types/administrator'
 import type { CreateMissionRequest, UpdateMissionRequest } from '@/types/mission'
 import type { CreateSiteRequest, UpdateSiteRequest } from '@/types/site'
@@ -160,13 +161,15 @@ export const useAdministratorStore = defineStore('administrator', () => {
   }
 
   async function createUser(input: EnterpriseUserInput) {
+    // Superviseur général : compte mobile, créé avec son nom et son téléphone ; l'API refuse un mot de passe (400 VALIDATION_FAILED).
+    const mobileOnly = input.role === 'generalSupervisor'
     const created = await userService.create({
       names: fullName(input),
-      email: input.email || undefined,
+      email: mobileOnly ? undefined : input.email || undefined,
       phone: input.phone,
       role: roleToApi[input.role],
-      teamId: input.teamId,
-      password: input.password || undefined,
+      teamId: mobileOnly ? undefined : input.teamId,
+      password: mobileOnly ? undefined : input.password || undefined,
     }, input.photo)
     replaceUser(mapUser(created))
     return created.id
@@ -334,6 +337,17 @@ export const useAdministratorStore = defineStore('administrator', () => {
     return { assigned, alreadyAssigned }
   }
 
+  /**
+   * Filtre « Zone » de la liste des sites : GET /sites?zoneId=, toutes les pages. Les sites reçus remplacent
+   * leur copie locale (la liste affichée reste celle du store, à jour après une modification ou un archivage).
+   */
+  async function loadZoneSites(zoneId: string) {
+    const loaded = (await listAllPages((page) => siteService.list({ ...page, zoneId }))).map((site) => mapSite(site, getSiteById(site.id)))
+    const loadedIds = new Set(loaded.map((site) => site.id))
+    sites.value = [...sites.value.filter((site) => !loadedIds.has(site.id)), ...loaded]
+    return loaded
+  }
+
   // Une mission peut avoir plusieurs sites : c'est le site qui porte sa mission (missionId).
   async function loadMissionSites(missionId: string) {
     const loaded = (await siteService.list({ missionId, limit: 200 })).items.map((site) => mapSite(site, getSiteById(site.id)))
@@ -378,6 +392,8 @@ export const useAdministratorStore = defineStore('administrator', () => {
       responsibleId: input.managerId,
       missionId: input.missionId || undefined,
       teamId: input.teamId || undefined,
+      // Sans zone choisie, le champ n'est pas envoyé : le site n'a pas de zone.
+      ...siteZonePayload(input.zoneId),
     }
     const created = mapSite(await siteService.create(payload), { ...input, id: '', qrCode: '', status: 'active', createdAt: '' })
     sites.value.unshift(created)
@@ -400,6 +416,8 @@ export const useAdministratorStore = defineStore('administrator', () => {
     if (input.teamId && input.teamId !== current.teamId) payload.teamId = input.teamId
     // Une mission peut être donnée à un site qui n'en a pas ; elle ne se change plus ensuite.
     if (input.missionId && !current.missionId) payload.missionId = input.missionId
+    // La zone se change, mais ne se retire pas encore : envoyée seulement si une autre est choisie.
+    Object.assign(payload, siteZonePayload(input.zoneId, current.zoneId))
     // Le type ne change pas : seul le champ du type (`area` ou `path`) est envoyé, jamais `kind`.
     Object.assign(payload, updateGeometry(current.kind ?? 'AREA', input.points, current.points))
     const local = { ...current, city: input.city, points: input.points }
@@ -520,7 +538,7 @@ export const useAdministratorStore = defineStore('administrator', () => {
     createSite, updateSite, archiveSite, importSites, regenerateQrCode,
     teamOptions, loadTeamOptions, loadTeam,
     createMission, updateMission, assignMissionSupervisor, openMission, closeMission,
-    teamMemberCounts, loadTeamMemberCounts, listTeamMembers, assignTeamLead, findUser, ensureUsers, refreshUser, knownTeams, findTeam, getMissionSites, loadMissionSites, siteSupervisorId, findSiteSupervisor, sitesWithoutMission, attachSitesToMission,
+    teamMemberCounts, loadTeamMemberCounts, listTeamMembers, assignTeamLead, findUser, ensureUsers, refreshUser, knownTeams, findTeam, getMissionSites, loadMissionSites, loadZoneSites, siteSupervisorId, findSiteSupervisor, sitesWithoutMission, attachSitesToMission,
     teamLeadOptions, loadTeamLeadOptions, createTeam, updateTeam, deleteTeam, loadTeamAgentDirectory, addTeamMembers, removeTeamMembers,
     resetData,
   }

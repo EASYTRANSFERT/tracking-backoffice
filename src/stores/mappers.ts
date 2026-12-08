@@ -40,6 +40,7 @@ export function mapSite(site: SiteResponse, previous?: Site): Site {
     missionId: site.missionId ?? undefined,
     teamId: site.teamId,
     managerId: site.managerId,
+    zoneId: site.zoneId ?? undefined,
     qrCode: '',
     qrImage: previous?.qrImage,
     qrRotatedAt: site.qrRotatedAt,

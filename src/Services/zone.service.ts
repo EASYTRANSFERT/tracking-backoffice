@@ -2,13 +2,16 @@ import { apiClient } from './api-client'
 import { idempotencyHeaders } from './request-headers'
 
 import type {
+  CommuneSearchResponse,
   CreateZoneRequest,
   SetZoneGeneralSupervisorsRequest,
   UpdateZoneRequest,
   ZoneListQuery,
   ZonePageResponse,
   ZoneResponse,
+  ZoneSiteListQuery,
 } from '@/types/zone'
+import type { SitePageResponse } from '@/types/site'
 
 /**
  * Zones de missions. Lecture : toutes pour l'administrateur, les siennes pour un superviseur général.
@@ -20,8 +23,20 @@ export const zoneService = {
     return response.data
   },
 
+  /** Communes de l'annuaire (2 à 100 caractères, 5 résultats au plus). Une requête par seconde au maximum. */
+  async searchCommunes(query: string): Promise<CommuneSearchResponse> {
+    const response = await apiClient.get<CommuneSearchResponse>('/zones/communes', { params: { query } })
+    return response.data
+  },
+
   async findOne(id: string): Promise<ZoneResponse> {
     const response = await apiClient.get<ZoneResponse>(`/zones/${id}`)
+    return response.data
+  },
+
+  /** Sites de la zone, paginés comme GET /sites (une zone archivée reste consultable). */
+  async listSites(id: string, query: ZoneSiteListQuery = {}): Promise<SitePageResponse> {
+    const response = await apiClient.get<SitePageResponse>(`/zones/${id}/sites`, { params: query })
     return response.data
   },
 

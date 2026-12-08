@@ -29,6 +29,7 @@ export const useCompanySettingsStore = defineStore('company-settings', () => {
   const company = shallowRef<TenantResponse | null>(null)
   const isLoading = ref(false)
   const isSaving = ref(false)
+  const isSavingLogo = ref(false)
 
   /** Faux pour une entreprise créée sans paramètres : le formulaire part alors des valeurs par défaut. */
   const hasSettings = computed(() => Boolean(company.value?.settings))
@@ -64,5 +65,18 @@ export const useCompanySettingsStore = defineStore('company-settings', () => {
     }
   }
 
-  return { company, isLoading, isSaving, hasSettings, settings, load, save }
+  // L'API répond avec l'entreprise entière : elle porte la nouvelle URL signée du logo.
+  async function updateLogo(file: File | null) {
+    isSavingLogo.value = true
+    try {
+      const tenantId = currentTenantId()
+      company.value = file ? await tenantService.uploadLogo(tenantId, file) : await tenantService.removeLogo(tenantId)
+      authStore.tenant = company.value
+      return company.value
+    } finally {
+      isSavingLogo.value = false
+    }
+  }
+
+  return { company, isLoading, isSaving, isSavingLogo, hasSettings, settings, load, save, updateLogo }
 })

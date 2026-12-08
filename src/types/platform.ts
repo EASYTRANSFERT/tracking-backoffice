@@ -44,6 +44,10 @@ export interface TenantResponse {
   suspendedAt?: string | null
   suspensionReason?: string | null
   settings: TenantSettings
+  /** URL de lecture signée du logo, valable `logoUrlExpiresIn` secondes ; absente sans logo. */
+  logoUrl?: string | null
+  logoUrlExpiresIn?: number | null
+  logoUpdatedAt?: string | null
   createdAt: string
   updatedAt: string
 }

@@ -60,6 +60,8 @@ export interface Site {
   missionId?: string
   teamId?: string
   managerId?: string
+  /** Zone (commune) du site, facultative. */
+  zoneId?: string
   qrCode: string
   /** Image PNG (URI de données) renvoyée à la génération : l'API ne permet pas de la relire. */
   qrImage?: string

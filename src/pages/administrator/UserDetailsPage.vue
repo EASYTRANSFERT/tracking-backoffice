@@ -23,8 +23,8 @@ const route = useRoute(); const store = useAdministratorStore(); const feedback 
 const router = useRouter(); const deviceStore = useDeviceStore(); const revocation = useDeviceRevocation(); const userId = computed(() => route.params.userId as string); const devices = computed(() => deviceStore.devicesByUser[userId.value] ?? [])
 const viewDevice = (device: DeviceResponse) => router.push({ name: 'admin-device-details', params: { deviceId: device.id } })
 onMounted(() => { store.ensureUsers([userId.value]).catch(() => undefined); store.loadTeamOptions().catch(() => undefined); deviceStore.loadUserDevices(userId.value).catch((error) => feedback.error(getApiErrorMessage(error, 'Impossible de charger les appareils de cet utilisateur.'))) })
-// Seuls les agents et chefs d'équipe ont un téléphone ; un compte désactivé ne peut pas en changer.
-const canReplaceDevice = computed(() => user.value?.status !== 'disabled' && (user.value?.role === 'agent' || user.value?.role === 'teamLeader'))
+// Seuls les comptes mobiles (agents, chefs d'équipe, superviseurs généraux) ont un téléphone ; un compte désactivé ne peut pas en changer.
+const canReplaceDevice = computed(() => user.value?.status !== 'disabled' && ['agent', 'teamLeader', 'generalSupervisor'].includes(user.value?.role ?? ''))
 const replacementTarget = ref(false); const replacementError = ref<string | null>(null)
 const openReplacement = () => { replacementError.value = null; replacementTarget.value = true }
 async function replaceDevice(reason: string | undefined, code: string) {
@@ -42,6 +42,10 @@ const roleChanged = computed(() => Boolean(selectedRole.value) && selectedRole.v
 watch(() => user.value?.role, (role) => { selectedRole.value = role === 'administrator' ? undefined : role }, { immediate: true })
 const roleDialog = ref(false); const roleSaving = ref(false); const roleError = ref<string | null>(null)
 const openRoleDialog = () => { roleError.value = null; roleDialog.value = true }
+// Devenir superviseur général remet un compte actif en attente d'activation (nouvelle activation mobile).
+const roleWarning = computed(() => selectedRole.value === 'generalSupervisor' && user.value?.status === 'active'
+  ? 'Ce compte repassera « En attente d’activation » : la personne devra activer l’application mobile avec son matricule et le code SMS reçu.'
+  : null)
 async function saveRole(code: string) {
   if (!user.value || !selectedRole.value) return
   roleSaving.value = true; roleError.value = null
@@ -120,4 +124,4 @@ async function changeStatus() { if (!user.value) return; const wasDisabled = use
         </div>
         <v-divider class="my-5" />
         <v-btn block variant="tonal" :color="user.status === 'disabled' ? 'success' : 'error'" :prepend-icon="user.status === 'disabled' ? 'mdi-account-check-outline' : 'mdi-account-off-outline'" :loading="statusChange.isBusy.value" @click="changeStatus">{{ user.status === 'disabled' ? 'Réactiver le compte' : 'Désactiver le compte' }}</v-btn></v-card-text></v-card></div><v-card v-if="user" class="mt-6 overflow-hidden"><v-card-title class="d-flex align-center px-6 py-5">Appareils<v-spacer /><v-btn v-if="canReplaceDevice" :disabled="!devices.length" :class="{ '!bg-[#ececec] !text-kaybic-grey !opacity-100': !devices.length }" variant="tonal" color="warning" size="small" prepend-icon="mdi-cellphone-sync" @click="openReplacement">Changer de téléphone</v-btn></v-card-title><v-divider /><DeviceTable v-if="devices.length" :devices="devices" :agent-name="deviceStore.agentName" :show-agent="false" @view="viewDevice" @revoke="revocation.open" /><AppEmptyState v-else icon="mdi-cellphone-off" title="Aucun appareil" description="L’appareil apparaîtra ici quand l’utilisateur activera l’application mobile." /></v-card>
-      <TotpConfirmDialog v-model="roleDialog" title="Changer le rôle" :message="`Le rôle de ${nameOr(user, 'cet utilisateur')} passera à « ${selectedRole ? roleLabels[selectedRole] : ''} ». `" confirm-text="Modifier le rôle" :loading="roleSaving" :error-message="roleError" @confirm="saveRole" /><DeviceReplacementDialog :user="replacementTarget ? user ?? null : null" :loading="deviceStore.isReplacing" :error-message="replacementError" @submit="replaceDevice" @cancel="replacementTarget = false" /><DeviceRevokeDialog :device="revocation.target.value" :agent-name="revocation.targetAgentName.value" :loading="revocation.isRevoking.value" :error-message="revocation.errorMessage.value" @submit="revocation.submit" @cancel="revocation.close" /></div></template>
+      <TotpConfirmDialog v-model="roleDialog" :warning="roleWarning" title="Changer le rôle" :message="`Le rôle de ${nameOr(user, 'cet utilisateur')} passera à « ${selectedRole ? roleLabels[selectedRole] : ''} ». `" confirm-text="Modifier le rôle" :loading="roleSaving" :error-message="roleError" @confirm="saveRole" /><DeviceReplacementDialog :user="replacementTarget ? user ?? null : null" :loading="deviceStore.isReplacing" :error-message="replacementError" @submit="replaceDevice" @cancel="replacementTarget = false" /><DeviceRevokeDialog :device="revocation.target.value" :agent-name="revocation.targetAgentName.value" :loading="revocation.isRevoking.value" :error-message="revocation.errorMessage.value" @submit="revocation.submit" @cancel="revocation.close" /></div></template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { storeToRefs } from 'pinia'
+import { useRouter } from 'vue-router'
 
 import AppDataTable, { type AppDataTableColumn } from '@/Components/common/AppDataTable.vue'
 import PageHeader from '@/Components/layout/PageHeader.vue'
@@ -15,6 +16,7 @@ import { fullName } from '@/utils/people'
 import { zoneErrorMessage } from '@/utils/zone-error'
 import type { ApiZoneStatus, ZoneResponse } from '@/types/zone'
 
+const router = useRouter()
 const store = useZoneStore()
 const administratorStore = useAdministratorStore()
 const feedback = useUiFeedbackStore()
@@ -27,6 +29,7 @@ const missionCount = (zoneId: string) => administratorStore.missions.filter((mis
 
 const columns: AppDataTableColumn[] = [
   { key: 'name', title: 'Zone' },
+  { key: 'commune', title: 'Commune', cellClass: 'text-sm text-[#535865]' },
   { key: 'supervisors', title: 'Superviseurs généraux' },
   { key: 'missions', title: 'Missions', class: 'w-24', cellClass: 'text-sm text-[#535865]' },
   { key: 'status', title: 'Statut', class: 'w-32' },
@@ -100,15 +103,17 @@ async function archive(zone: ZoneResponse) {
       :columns="columns"
       :loading="isLoading"
       :reset-on="[status]"
-      :search-text="(zone) => [zone.name, zone.description, ...zone.generalSupervisorUserIds.map(supervisorName)]"
+      :search-text="(zone) => [zone.name, zone.description, zone.commune?.displayName, ...zone.generalSupervisorUserIds.map(supervisorName)]"
       search-placeholder="Rechercher une zone"
       title="Zones de missions"
       subtitle="Une zone archivée ne montre plus rien à ses superviseurs généraux."
       label="zones"
-      table-class="min-w-[880px]"
+      table-class="min-w-[1040px]"
       empty-icon="mdi-map-legend"
+      clickable
       empty-title="Aucune zone"
       :empty-description="status === 'ARCHIVED' ? 'Aucune zone archivée.' : 'Créez une zone pour y rattacher des missions et désigner ses superviseurs généraux.'"
+      @click:row="router.push({ name: 'admin-zone-details', params: { zoneId: $event.id } })"
     >
       <template #filters>
         <v-select v-model="status" :items="statusItems" density="compact" hide-details class="sm:max-w-[220px]" />
@@ -121,6 +126,10 @@ async function archive(zone: ZoneResponse) {
             <p class="line-clamp-1 max-w-[320px] text-xs text-[#848484]">{{ zone.description || 'Aucune description' }}</p>
           </div>
         </div>
+      </template>
+      <template #cell-commune="{ item: zone }">
+        <span v-if="zone.commune">{{ zone.commune.displayName }}</span>
+        <v-chip v-else size="small" variant="tonal" color="warning" prepend-icon="mdi-map-marker-question-outline">Non cartographiée</v-chip>
       </template>
       <template #cell-supervisors="{ item: zone }">
         <div v-if="zone.generalSupervisorUserIds.length" class="flex flex-wrap gap-1 py-2">
@@ -137,8 +146,9 @@ async function archive(zone: ZoneResponse) {
       <template #cell-updatedAt="{ item: zone }">{{ formatLongDateTime(zone.archivedAt ?? zone.updatedAt) }}</template>
       <template #cell-actions="{ item: zone }">
         <v-menu v-if="zone.status === 'ACTIVE'" location="bottom end">
-          <template #activator="{ props: menuProps }"><v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" :aria-label="`Actions sur ${zone.name}`" /></template>
+          <template #activator="{ props: menuProps }"><v-btn v-bind="menuProps" icon="mdi-dots-vertical" variant="text" size="small" :aria-label="`Actions sur ${zone.name}`" @click.stop /></template>
           <v-list density="compact" min-width="180">
+            <v-list-item prepend-icon="mdi-eye-outline" title="Voir les sites" :to="{ name: 'admin-zone-details', params: { zoneId: zone.id } }" />
             <v-list-item prepend-icon="mdi-pencil-outline" title="Modifier" @click="open(zone)" />
             <v-list-item prepend-icon="mdi-archive-outline" title="Archiver" base-color="error" @click="archive(zone)" />
           </v-list>

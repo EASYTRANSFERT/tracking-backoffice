@@ -5,7 +5,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 
 import PageHeader from '@/Components/layout/PageHeader.vue'
 import CompanySettingsForm from '@/Components/settings/CompanySettingsForm.vue'
-import CompanyLogoCard from '@/Components/settings/CompanyLogoCard.vue'
+import CompanyLogoPicker from '@/Components/settings/CompanyLogoPicker.vue'
 import { getApiErrorMessage } from '@/utils/api-error'
 import { useCompanySettingsStore } from '@/stores/company-settings.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
@@ -14,7 +14,7 @@ import type { TenantSettings } from '@/types/platform'
 
 const store = useCompanySettingsStore()
 const feedback = useUiFeedbackStore()
-const { company, settings, hasSettings, isLoading, isSaving } = storeToRefs(store)
+const { company, settings, hasSettings, isLoading, isSaving, isSavingLogo } = storeToRefs(store)
 const dirty = ref(false)
 const loadFailed = ref(false)
 
@@ -29,6 +29,15 @@ onBeforeRouteLeave(async () => !dirty.value || await feedback.askConfirmation({ 
 
 const retentionChanged = (next: TenantSettings) => (Object.keys(next.retention) as (keyof TenantSettings['retention'])[])
   .some((key) => next.retention[key] !== settings.value.retention[key])
+
+async function updateLogo(file: File | null) {
+  try {
+    await store.updateLogo(file)
+    feedback.success(file ? 'Logo de l’entreprise enregistré.' : 'Logo de l’entreprise retiré.')
+  } catch (error) {
+    feedback.error(getApiErrorMessage(error, file ? 'Impossible d’enregistrer le logo.' : 'Impossible de retirer le logo.'))
+  }
+}
 
 async function submit(next: TenantSettings) {
   // Une durée de conservation plus courte entraîne la suppression définitive des données plus anciennes.
@@ -65,9 +74,10 @@ async function submit(next: TenantSettings) {
 
     <template v-else-if="company">
       <v-card class="mb-6">
-        <v-card-title class="flex items-center gap-3 px-6 py-5">
-          <v-avatar color="red-lighten-5" rounded="lg"><v-icon icon="mdi-domain" color="primary" /></v-avatar>
-          <div><h2 class="text-base font-bold">{{ company.name }}</h2><p class="mt-1 text-xs font-normal text-[#747985]">Ces informations sont gérées par KAYBIC AFRICA.</p></div>
+        <v-card-title class="px-6 py-5">
+          <CompanyLogoPicker :company-name="company.name" :logo-url="company.logoUrl" :loading="isSavingLogo" @change="updateLogo">
+            <h2 class="text-base font-bold">{{ company.name }}</h2><p class="mt-1 text-xs font-normal text-[#747985]">Ces informations sont gérées par KAYBIC AFRICA.</p>
+          </CompanyLogoPicker>
         </v-card-title>
         <v-divider />
         <v-card-text class="grid gap-5 px-6 py-6 sm:grid-cols-3">
@@ -76,8 +86,6 @@ async function submit(next: TenantSettings) {
           <div><p class="text-xs text-[#848484]">Contrat</p><p class="mt-1 font-medium">{{ contract }}</p></div>
         </v-card-text>
       </v-card>
-
-      <CompanyLogoCard :company-name="company.name" />
 
       <v-alert v-if="!hasSettings" class="mb-6" type="info" variant="tonal" text="Votre entreprise n’a pas encore de paramètres. Les valeurs recommandées sont proposées : vérifiez-les puis enregistrez." />
 

@@ -7,13 +7,16 @@ import { mapUser } from '@/stores/mappers'
 import { listAllPages } from '@/utils/pagination'
 import { byName } from '@/utils/people'
 import type { EnterpriseUser } from '@/types/administrator'
-import type { UpdateZoneRequest, ZoneResponse } from '@/types/zone'
+import { communeRef, sameCommune } from '@/utils/zone-commune'
+import type { CommuneRef, UpdateZoneRequest, ZoneResponse } from '@/types/zone'
 
 /** Saisie du formulaire de zone. */
 export interface ZoneInput {
   name: string
   description: string
   generalSupervisorUserIds: string[]
+  /** Commune choisie dans l'annuaire (obligatoire à la création) ; en modification, celle de la zone si on n'en change pas. */
+  commune?: CommuneRef | null
 }
 
 const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join()
@@ -27,10 +30,19 @@ export const useZoneStore = defineStore('zone', () => {
   const isLoading = ref(false)
   const isSaving = ref(false)
   const hasLoaded = ref(false)
-  /** Comptes actifs portant le rôle GENERAL_SUPERVISOR, proposés dans le formulaire de zone. */
+  /**
+   * Comptes portant le rôle GENERAL_SUPERVISOR et non désactivés, proposés dans le formulaire de zone :
+   * un superviseur général peut être désigné avant d'avoir activé son téléphone.
+   */
   const generalSupervisors = ref<EnterpriseUser[]>([])
   const isSupervisorsLoading = ref(false)
   const hasLoadedSupervisors = ref(false)
+  /**
+   * Zones proposées dans le formulaire de site : GET /zones?status=ACTIVE, toutes les pages.
+   * Pour un superviseur général, l'API ne renvoie que les siennes.
+   */
+  const zoneOptions = ref<ZoneResponse[]>([])
+  const isZoneOptionsLoading = ref(false)
 
   /** Seules les zones actives se proposent pour une mission. */
   const activeZones = computed(() => zones.value.filter((zone) => zone.status === 'ACTIVE'))
@@ -48,12 +60,23 @@ export const useZoneStore = defineStore('zone', () => {
     }
   }
 
+  async function loadZoneOptions() {
+    isZoneOptionsLoading.value = true
+    try {
+      const loaded = await listAllPages((query) => zoneService.list({ ...query, status: 'ACTIVE' }))
+      zoneOptions.value = loaded.sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+      return zoneOptions.value
+    } finally {
+      isZoneOptionsLoading.value = false
+    }
+  }
+
   async function loadGeneralSupervisors(force = false) {
     if (hasLoadedSupervisors.value && !force) return
     isSupervisorsLoading.value = true
     try {
-      const users = await listAllPages((query) => userService.list({ ...query, role: 'GENERAL_SUPERVISOR', status: 'ACTIVE' }))
-      generalSupervisors.value = users.map(mapUser).sort(byName)
+      const users = await listAllPages((query) => userService.list({ ...query, role: 'GENERAL_SUPERVISOR' }))
+      generalSupervisors.value = users.filter((user) => user.status !== 'DISABLED').map(mapUser).sort(byName)
       hasLoadedSupervisors.value = true
     } finally {
       isSupervisorsLoading.value = false
@@ -73,11 +96,15 @@ export const useZoneStore = defineStore('zone', () => {
     return zone
   }
 
-  const createZone = (input: ZoneInput) => saving(async () => replace(await zoneService.create({
-    name: input.name.trim(),
-    description: input.description.trim() || undefined,
-    generalSupervisorUserIds: input.generalSupervisorUserIds,
-  })))
+  const createZone = (input: ZoneInput) => saving(async () => {
+    if (!input.commune) throw new Error('Choisissez la commune de la zone.')
+    return replace(await zoneService.create({
+      name: input.name.trim(),
+      commune: communeRef(input.commune),
+      description: input.description.trim() || undefined,
+      generalSupervisorUserIds: input.generalSupervisorUserIds,
+    }))
+  })
 
   /** PATCH des seuls champs modifiés, puis PUT de la liste des superviseurs si elle a changé. */
   const updateZone = (id: string, input: ZoneInput) => saving(async () => {
@@ -88,6 +115,8 @@ export const useZoneStore = defineStore('zone', () => {
     const description = input.description.trim() || null
     if (name !== current.name) payload.name = name
     if (description !== (current.description || null)) payload.description = description
+    // La commune n'est envoyée que si une autre est choisie (ou si la zone n'en avait pas).
+    if (input.commune && !sameCommune(input.commune, current.commune)) payload.commune = communeRef(input.commune)
     let updated = current
     if (Object.keys(payload).length) updated = replace(await zoneService.update(id, payload))
     if (!sameIds(input.generalSupervisorUserIds, current.generalSupervisorUserIds)) {
@@ -96,17 +125,25 @@ export const useZoneStore = defineStore('zone', () => {
     return updated
   })
 
+  /** GET /zones/{id} : la zone avec les limites de sa commune (absentes de la liste). */
+  async function fetchZone(id: string) {
+    const zone = await zoneService.findOne(id)
+    if (hasLoaded.value) replace(zone)
+    return zone
+  }
+
   const archiveZone = (id: string) => saving(async () => replace(await zoneService.archive(id)))
 
   function resetData() {
     zones.value = []
+    zoneOptions.value = []
     generalSupervisors.value = []
     hasLoaded.value = false
     hasLoadedSupervisors.value = false
   }
 
   return {
-    zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading,
-    findZone, loadZones, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
+    zones, activeZones, isLoading, isSaving, hasLoaded, generalSupervisors, isSupervisorsLoading, zoneOptions, isZoneOptionsLoading,
+    findZone, fetchZone, loadZones, loadZoneOptions, loadGeneralSupervisors, createZone, updateZone, archiveZone, resetData,
   }
 })

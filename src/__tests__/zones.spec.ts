@@ -49,7 +49,7 @@ describe('general supervisor role', () => {
 
   it('offers a read-only menu, without devices nor check programmes', () => {
     const items = dashboardNavigation.filter((item) => item.allowedRoles.includes('generalSupervisor'))
-    expect(items.map((item) => item.title)).toEqual(['Missions', 'Sites', 'Équipes', 'Planning', 'Sessions', 'Périodes', 'Contrôles', 'Exports', 'Journal d’activité'])
+    expect(items.map((item) => item.title)).toEqual(['Missions', 'Zones', 'Sites', 'Équipes', 'Planning', 'Sessions', 'Périodes', 'Contrôles', 'Exports', 'Journal d’activité'])
     expect(items.every((item) => item.routeName.startsWith('general-supervisor-') && item.allowedRoles.length === 1)).toBe(true)
     expect(items.some((item) => /devices|schedules|adjustments|create|edit|import/.test(item.routeName))).toBe(false)
   })
@@ -69,8 +69,8 @@ describe('zone store', () => {
 
   it('creates a zone with a trimmed payload', async () => {
     const create = vi.spyOn(zoneService, 'create').mockResolvedValue(zone())
-    await useZoneStore().createZone({ name: '  Cocody ', description: ' ', generalSupervisorUserIds: ['usr_gs'] })
-    expect(create).toHaveBeenCalledWith({ name: 'Cocody', description: undefined, generalSupervisorUserIds: ['usr_gs'] })
+    await useZoneStore().createZone({ name: '  Cocody ', description: ' ', generalSupervisorUserIds: ['usr_gs'], commune: { osmType: 'relation', osmId: 1 } })
+    expect(create).toHaveBeenCalledWith({ name: 'Cocody', commune: { osmType: 'relation', osmId: 1 }, description: undefined, generalSupervisorUserIds: ['usr_gs'] })
   })
 
   it('patches only the changed fields and replaces the supervisors only when they changed', async () => {

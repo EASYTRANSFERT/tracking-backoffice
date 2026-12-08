@@ -263,6 +263,12 @@ const router = createRouter({
           meta: { title: 'Zones', allowedRoles: ['administrator'] },
         },
         {
+          path: 'zones/:zoneId',
+          name: 'admin-zone-details',
+          component: () => import('@/pages/administrator/ZoneDetailsPage.vue'),
+          meta: { title: 'Détail zone', allowedRoles: ['administrator'] },
+        },
+        {
           path: 'checks',
           name: 'admin-checks',
           component: () => import('@/pages/administrator/ChecksPage.vue'),
@@ -397,6 +403,18 @@ const router = createRouter({
           name: 'general-supervisor-mission-details',
           component: () => import('@/pages/supervisor/SupervisorMissionDetailsPage.vue'),
           meta: { title: 'Détail mission', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'zones',
+          name: 'general-supervisor-zones',
+          component: () => import('@/pages/general-supervisor/GeneralSupervisorZonesPage.vue'),
+          meta: { title: 'Zones', allowedRoles: ['generalSupervisor'] },
+        },
+        {
+          path: 'zones/:zoneId',
+          name: 'general-supervisor-zone-details',
+          component: () => import('@/pages/administrator/ZoneDetailsPage.vue'),
+          meta: { title: 'Détail zone', allowedRoles: ['generalSupervisor'] },
         },
         {
           path: 'sites',

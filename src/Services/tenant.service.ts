@@ -46,6 +46,19 @@ export const tenantService = {
     return response.data
   },
 
+  /** Ajoute ou remplace le logo (PNG, JPEG ou WebP, 2 Mo au plus) ; réservé à l'administrateur de l'entreprise. */
+  async uploadLogo(id: string, file: File): Promise<TenantResponse> {
+    const form = new FormData()
+    form.append('logo', file)
+    const response = await apiClient.put<TenantResponse>(`/platform/tenants/${id}/logo`, form, { headers: idempotencyHeaders() })
+    return response.data
+  },
+
+  async removeLogo(id: string): Promise<TenantResponse> {
+    const response = await apiClient.delete<TenantResponse>(`/platform/tenants/${id}/logo`, { headers: idempotencyHeaders() })
+    return response.data
+  },
+
   async activate(id: string): Promise<TenantResponse> {
     const response = await apiClient.post<TenantResponse>(`/platform/tenants/${id}/activate`, undefined, { headers: idempotencyHeaders() })
     return response.data

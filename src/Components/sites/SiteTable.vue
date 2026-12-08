@@ -5,10 +5,19 @@ import AppStatusChip from '@/Components/AppStatusChip.vue'
 import AppDataTable, { type AppDataTableColumn } from '@/Components/common/AppDataTable.vue'
 import SitesMap from '@/Components/sites/SitesMap.vue'
 import { SITE_KIND_LABELS } from '@/utils/site-geometry'
+import { ALL_ZONES } from '@/utils/site-zone'
 import type { Site, SiteStatus } from '@/types/administrator'
 
 /** readonly : consultation seule (superviseur général) ; ni QR code, ni modification, ni archivage. */
-const props = withDefaults(defineProps<{ sites: Site[]; supervisorName: (site: Site) => string; pageSize?: number; readonly?: boolean }>(), { pageSize: 6, readonly: false })
+const props = withDefaults(defineProps<{
+  sites: Site[]; supervisorName: (site: Site) => string; pageSize?: number; readonly?: boolean
+  /** Nom de la zone d'un site (« — » sans zone) : ajoute la colonne « Zone ». */
+  zoneName?: (site: Site) => string
+  /** Zones du filtre « Zone » ; sans elles, le filtre n'apparaît pas. Le parent filtre la liste (`v-model:zone-id`). */
+  zoneItems?: { title: string; value: string }[]
+}>(), { pageSize: 6, readonly: false })
+/** Filtre « Zone » : identifiant de la zone, ou ALL_ZONES. */
+const zoneId = defineModel<string>('zoneId', { default: ALL_ZONES })
 const emit = defineEmits<{ view: [site: Site]; edit: [site: Site]; changeStatus: [site: Site] }>()
 const search = ref('')
 const status = ref<SiteStatus | 'all'>('all')
@@ -20,6 +29,7 @@ const cell = 'text-sm text-[#535865]'
 const columns = computed<AppDataTableColumn[]>(() => [
   { key: 'site', title: 'Site' },
   { key: 'supervisor', title: 'Superviseur', cellClass: cell },
+  { key: 'zone', title: 'Zone', cellClass: cell, show: Boolean(props.zoneName) },
   { key: 'radius', title: 'Zone autorisée', cellClass: cell },
   { key: 'qr', title: 'QR code', show: !props.readonly },
   { key: 'status', title: 'Statut' },
@@ -32,12 +42,12 @@ const columns = computed<AppDataTableColumn[]>(() => [
     :items="filtered"
     :columns="columns"
     :page-size="pageSize"
-    :reset-on="[search, status]"
+    :reset-on="[search, status, zoneId]"
     title="Sites opérationnels"
     :subtitle="readonly ? 'Sites des missions de vos zones. Cliquez sur un site pour voir son planning.' : 'Configurez la géolocalisation et les QR codes des sites.'"
     label="sites"
     header-class="lg:flex-row lg:items-center"
-    table-class="min-w-[800px]"
+    table-class="min-w-[900px]"
     clickable
     empty-icon="mdi-map-marker-off-outline"
     empty-title="Aucun site trouvé"
@@ -45,9 +55,10 @@ const columns = computed<AppDataTableColumn[]>(() => [
     @click:row="emit('view', $event)"
   >
     <template #filters>
-      <div class="grid w-full gap-3 sm:grid-cols-[minmax(220px,1fr)_180px_auto] lg:max-w-[650px]">
+      <div class="grid w-full gap-3" :class="zoneItems ? 'sm:grid-cols-[minmax(220px,1fr)_180px_200px_auto] lg:max-w-[860px]' : 'sm:grid-cols-[minmax(220px,1fr)_180px_auto] lg:max-w-[650px]'">
         <v-text-field v-model="search" prepend-inner-icon="mdi-magnify" placeholder="Rechercher un site" density="compact" hide-details clearable />
         <v-select v-model="status" :items="statusItems" density="compact" hide-details />
+        <v-select v-if="zoneItems" v-model="zoneId" :items="[{ title: 'Toutes les zones', value: ALL_ZONES }, ...zoneItems]" density="compact" hide-details aria-label="Zone" />
         <v-btn-toggle v-model="displayMode" mandatory color="primary" variant="outlined" density="comfortable">
           <v-btn value="table" icon="mdi-table" aria-label="Vue tableau" />
           <v-btn value="map" icon="mdi-map-outline" aria-label="Vue carte" />
@@ -70,6 +81,7 @@ const columns = computed<AppDataTableColumn[]>(() => [
       </div>
     </template>
     <template #cell-supervisor="{ item: site }">{{ supervisorName(site) }}</template>
+    <template #cell-zone="{ item: site }">{{ zoneName?.(site) }}</template>
     <template #cell-radius="{ item: site }">{{ site.radiusM ? `${site.radiusM} m` : 'À définir' }}</template>
     <template #cell-qr="{ item: site }">
       <v-chip prepend-icon="mdi-qrcode" variant="outlined" size="small" :color="site.qrRotatedAt ? 'success' : undefined">{{ site.qrRotatedAt ? 'Généré' : 'Non généré' }}</v-chip>
