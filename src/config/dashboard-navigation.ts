@@ -90,6 +90,12 @@ export const dashboardNavigation: NavigationItem[] = [
     allowedRoles: ['administrator'],
   },
   {
+    title: 'Gestion de paie',
+    routeName: 'admin-payroll',
+    icon: 'mdi-cash-multiple',
+    allowedRoles: ['administrator'],
+  },
+  {
     title: 'Régularisations',
     routeName: 'admin-adjustments',
     icon: 'mdi-clipboard-edit-outline',

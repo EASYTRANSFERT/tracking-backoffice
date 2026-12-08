@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
+import { mockRequestClaims } from '@/mocks/mock-tokens'
+
 import type { AuditLogResponse } from '@/types/audit'
 import type { MissionResponse } from '@/types/mission'
 import type { SiteResponse } from '@/types/site'
@@ -56,8 +58,8 @@ const zones: ZoneResponse[] = [
 ]
 
 const now = () => new Date().toISOString()
-/** Le jeton d'accès fictif porte l'identifiant du compte connecté (mock-access-token-<userId>). */
-export const mockCallerId = (request: Request) => request.headers.get('Authorization')?.replace('Bearer mock-access-token-', '')
+/** Identifiant du compte connecté, lu dans le claim `sub` du jeton d'accès fictif. */
+export const mockCallerId = (request: Request) => mockRequestClaims(request)?.sub
 
 /**
  * Zones de missions, et périmètre du superviseur général : missions de ses zones actives,
