@@ -2,6 +2,7 @@ import { AxiosError, type AxiosResponse } from 'axios'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mockAccessToken } from '@/mocks/mock-tokens'
 import { createZoneMock, MOCK_GENERAL_SUPERVISOR_ID, MOCK_OTHER_GENERAL_SUPERVISOR_ID } from '@/mocks/zone-handlers'
 import { apiClient } from '@/Services/api-client'
 import { missionService } from '@/Services/mission.service'
@@ -205,7 +206,7 @@ describe('general supervisor and site zones', () => {
     const users = [user(MOCK_GENERAL_SUPERVISOR_ID, ['GENERAL_SUPERVISOR']), user(MOCK_OTHER_GENERAL_SUPERVISOR_ID, ['GENERAL_SUPERVISOR']), user('usr_admin', ['ADMIN'])]
     const sites = [site('site-zone', { zoneId: 'zone-cocody' }), site('site-other', { zoneId: 'zone-yopougon' })]
     const mock = createZoneMock({ users: () => users, missions: () => [], sites: () => sites, teams: () => [] })
-    const as = (userId: string) => new Request('https://api.test/sites', { headers: { Authorization: `Bearer mock-access-token-${userId}` } })
+    const as = (userId: string) => new Request('https://api.test/sites', { headers: { Authorization: `Bearer ${mockAccessToken({ sub: userId, roles: [] })}` } })
     const problem = (status: number, code: string, detail: string) => Response.json({ code, detail }, { status })
 
     it('refuses an archived, unknown or foreign zone, and a removal', async () => {

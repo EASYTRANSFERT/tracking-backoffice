@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
 
 import ColorModeToggle from '@/Components/common/ColorModeToggle.vue'
@@ -12,11 +11,9 @@ const emit = defineEmits<{
   toggleNavigation: []
 }>()
 
-const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const { activeRole } = storeToRefs(authStore)
-const pageTitle = computed(() => String(route.meta.title ?? 'Dashboard'))
 
 function goBack() {
   if (window.history.state.back) {
@@ -52,11 +49,6 @@ function goBack() {
       title="Retour"
       @click="goBack"
     />
-
-    <!-- Sur téléphone, le titre de la page est déjà dans son en-tête : la barre garde la place pour le menu et le compte. -->
-    <v-toolbar-title class="ml-1 hidden text-[22px] font-bold text-[#252830] sm:block md:ml-4">
-      {{ pageTitle }}
-    </v-toolbar-title>
 
     <v-spacer />
 

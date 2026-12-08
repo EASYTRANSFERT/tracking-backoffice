@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw'
 
+import { mockRequestClaims } from '@/mocks/mock-tokens'
 import { mockCallerId } from '@/mocks/zone-handlers'
 import type { DelegableRole, MyPermissionsResponse, PermissionCatalogResponse, PermissionDefinitionResponse, PermissionHolderResponse, PermissionKey, SetPermissionGrantsRequest } from '@/types/permission'
 import type { UserResponse } from '@/types/user'
@@ -59,7 +60,7 @@ export function permissionHandlers(api: (path: string) => string, problem: Probl
 
     http.put(api('/permissions/grants'), async ({ request }) => {
       // Le jeton « élevé » n'est délivré que par /auth/step-up.
-      if (!request.headers.get('Authorization')?.startsWith('Bearer mock-elevated-token')) return problem(403, 'STEP_UP_REQUIRED', 'Cette opération exige une ré-authentification par code à usage unique.')
+      if (!mockRequestClaims(request)?.stepUp) return problem(403, 'STEP_UP_REQUIRED', 'Cette opération exige une ré-authentification par code à usage unique.')
       const { items } = (await request.json()) as SetPermissionGrantsRequest
       if (!items?.length || items.some((item) => item.permissions.some((key) => !catalogKeys.has(key)))) return problem(400, 'VALIDATION_FAILED', 'Liste de droits invalide.')
       const invalid = items.filter((item) => !canHold(users().find((user) => user.id === item.userId))).map((item) => item.userId)

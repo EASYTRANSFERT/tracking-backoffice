@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { dashboardNavigation } from '@/config/dashboard-navigation'
+import { mockAccessToken } from '@/mocks/mock-tokens'
 import { createZoneMock, MOCK_GENERAL_SUPERVISOR_ID } from '@/mocks/zone-handlers'
 import { authService } from '@/Services/auth.service'
 import { missionService } from '@/Services/mission.service'
@@ -158,7 +159,7 @@ describe('zone mock scope', () => {
   const sites = [site('site-1', 'mission-1', 'team_eboueurs'), site('site-2', 'mission-2', 'team_other')]
   const teams = [{ id: 'team_eboueurs', name: 'Eboueurs', leadUserId: 'usr_chef_eboueurs', createdAt: '', updatedAt: '' }, { id: 'team_other', name: 'Autre', leadUserId: 'usr_other_chef', createdAt: '', updatedAt: '' }]
   const mock = createZoneMock({ users: () => users, missions: () => missions, sites: () => sites, teams: () => teams })
-  const as = (userId: string) => new Request('https://api.test/missions', { headers: { Authorization: `Bearer mock-access-token-${userId}` } })
+  const as = (userId: string) => new Request('https://api.test/missions', { headers: { Authorization: `Bearer ${mockAccessToken({ sub: userId, roles: [] })}` } })
   const log = (actorId: string) => ({ id: actorId, actorId } as AuditLogResponse)
 
   it('limits a general supervisor to the missions of his active zones', () => {
