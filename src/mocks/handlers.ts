@@ -25,6 +25,8 @@ import { permissionHandlers } from '@/mocks/permission-handlers'
 import { periodTotalsHandlers } from '@/mocks/period-totals-handlers'
 import { createZoneMock, mockMissionZoneIds } from '@/mocks/zone-handlers'
 import { trackingHandlers } from '@/mocks/tracking-handlers'
+import { findActiveMockBank, MOCK_PAYROLL_TENANT_ID, payrollHandlers } from '@/mocks/payroll-handlers'
+import { mockPeriods } from '@/mocks/period-handlers'
 import type { AssignTeamLeadRequest, CreateTeamRequest, TeamMembersRequest, TeamResponse, UpdateTeamRequest } from '@/types/team'
 import type { CreateTenantUserRequest, CreateUserRequest, UpdatePasswordRequest, UpdateUserRequest, UserResponse } from '@/types/user'
 
@@ -53,6 +55,8 @@ const tenants: TenantResponse[] = mockCompanies.map((company) => {
     suspendedAt: company.status === 'suspended' ? company.createdAt : null,
     suspensionReason: company.suspensionReason ?? null,
     settings: { radiusM: 100, lateToleranceMin: 15, maxAccuracyM: 50, missingExitAfterMin: 60, checksPerSession: 3, activationSmsRequired: true, retention: { selfieDays: 30, dataYears: 5, anonymizeAfterYears: 5, exportDays: 7 } },
+    // L'entreprise de l'administrateur de démonstration a le module Paie ; les autres non.
+    modules: company.id === MOCK_PAYROLL_TENANT_ID ? ['PAYROLL'] : [],
     createdAt: company.createdAt, updatedAt: company.createdAt,
   }
 })
@@ -278,6 +282,7 @@ export const handlers = [
   ...zoneMock.handlers(api, problem, page),
   ...trackingHandlers(api, problem, { users: () => users, findZone: zoneMock.findZone }),
   ...permissionHandlers(api, problem, page, () => users),
+  ...payrollHandlers(api, problem, { tenants: () => tenants, users: () => users, teams: () => teams, periods: () => mockPeriods }),
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const inScope = zoneMock.siteScope(request)
@@ -836,9 +841,10 @@ export const handlers = [
     if (roles.some((role) => role === 'AGENT' || role === 'TEAM_LEAD') && !(photo instanceof File)) return problem(400, 'PROFILE_PHOTO_REQUIRED', 'Ajoutez une photo de profil pour un chef d’équipe ou un agent.')
     const photoError = photo instanceof File ? mockPhotoProblem(photo) : undefined
     if (photoError) return photoError
+    if (payload.bankId && !findActiveMockBank(payload.bankId)) return problem(422, 'BANK_INVALID', 'Cette banque n’existe pas ou a été archivée.')
     const timestamp = now()
     const mobileOnly = roles.includes('GENERAL_SUPERVISOR')
-    const user: UserResponse = { id: `user-${Date.now()}`, matricule: generatedMatricule(), names: payload.names, email: mobileOnly ? undefined : payload.email, phone: payload.phone, roles, teamId: mobileOnly ? undefined : payload.teamId, status: 'PENDING_ACTIVATION', createdAt: timestamp, updatedAt: timestamp, ...(photo instanceof File ? mockPhotoUrl(photo) : {}) }
+    const user: UserResponse = { id: `user-${Date.now()}`, matricule: generatedMatricule(), names: payload.names, email: mobileOnly ? undefined : payload.email, phone: payload.phone, roles, teamId: mobileOnly ? undefined : payload.teamId, status: 'PENDING_ACTIVATION', createdAt: timestamp, updatedAt: timestamp, accountNumber: payload.accountNumber || undefined, bankId: payload.bankId || undefined, ...(photo instanceof File ? mockPhotoUrl(photo) : {}) }
     users.unshift(user)
     return HttpResponse.json(user, { status: 201 })
   }),
@@ -864,7 +870,14 @@ export const handlers = [
     const index = users.findIndex((item) => item.id === String(params.userId))
     if (index < 0) return problem(404, 'NOT_FOUND', "L’utilisateur demandé n’existe pas.")
     const payload = (await request.json()) as UpdateUserRequest
-    users[index] = { ...users[index]!, ...payload, updatedAt: now() }
+    if (payload.bankId && !findActiveMockBank(payload.bankId)) return problem(422, 'BANK_INVALID', 'Cette banque n’existe pas ou a été archivée.')
+    // null efface le numéro de compte ou la banque.
+    const { accountNumber, bankId, ...rest } = payload
+    users[index] = {
+      ...users[index]!, ...rest, updatedAt: now(),
+      ...(accountNumber !== undefined ? { accountNumber: accountNumber?.trim() || undefined } : {}),
+      ...(bankId !== undefined ? { bankId: bankId || undefined } : {}),
+    }
     return HttpResponse.json(users[index])
   }),
   http.delete(api('/users/:userId'), ({ params }) => {

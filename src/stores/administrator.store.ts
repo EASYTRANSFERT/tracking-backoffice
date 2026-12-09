@@ -1,5 +1,6 @@
 import { fullName, byName, isTeamMember } from '@/utils/people'
 import { changedFields } from '@/utils/payload'
+import { bankDetailsChanges, bankDetailsForCreate } from '@/utils/payroll'
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
@@ -170,6 +171,7 @@ export const useAdministratorStore = defineStore('administrator', () => {
       role: roleToApi[input.role],
       teamId: mobileOnly ? undefined : input.teamId,
       password: mobileOnly ? undefined : input.password || undefined,
+      ...bankDetailsForCreate(input),
     }, input.photo)
     replaceUser(mapUser(created))
     return created.id
@@ -182,6 +184,9 @@ export const useAdministratorStore = defineStore('administrator', () => {
       { names: fullName(current), email: current.email || undefined, phone: current.phone, teamId: current.teamId },
       { names: fullName(input), email: input.email || undefined, phone: input.phone, teamId: input.teamId },
     )
+    // Coordonnées bancaires : un champ vidé part à null pour être effacé. Absentes du formulaire (undefined) : inchangées.
+    const bankChanges = input.accountNumber === undefined && input.bankId === undefined ? {} : bankDetailsChanges(current, input)
+    Object.assign(changes, bankChanges)
     // Le mot de passe a son propre endpoint (PATCH /users/{id}/password), qui exige l'actuel.
     if (input.password) await userService.updatePassword(id, { currentPassword: input.currentPassword ?? '', newPassword: input.password })
     // Rien d'autre n'a changé : pas de requête.

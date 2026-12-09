@@ -1,7 +1,8 @@
 import dashboardIcon from '@/assets/Group 17.svg'
 import buildingIcon from '@/assets/building (1).png'
 import offerIcon from '@/assets/coin.png'
-import type { NavigationItem } from '@/types/roles'
+import type { TenantModule } from '@/types/payroll'
+import type { NavigationItem, UserRole } from '@/types/roles'
 
 export const dashboardNavigation: NavigationItem[] = [
   {
@@ -26,6 +27,12 @@ export const dashboardNavigation: NavigationItem[] = [
     title: 'Demandes de démo',
     routeName: 'demo-requests',
     icon: 'mdi-presentation',
+    allowedRoles: ['operator'],
+  },
+  {
+    title: 'Banques',
+    routeName: 'banks',
+    icon: 'mdi-bank-outline',
     allowedRoles: ['operator'],
   },
   {
@@ -94,6 +101,13 @@ export const dashboardNavigation: NavigationItem[] = [
     routeName: 'admin-adjustments',
     icon: 'mdi-clipboard-edit-outline',
     allowedRoles: ['administrator'],
+  },
+  {
+    title: 'Gestion de Paie',
+    routeName: 'admin-payroll',
+    icon: 'mdi-cash-multiple',
+    allowedRoles: ['administrator'],
+    requiredModule: 'PAYROLL',
   },
   {
     title: 'Appareils',
@@ -205,3 +219,17 @@ export const dashboardNavigation: NavigationItem[] = [
     allowedRoles: ['generalSupervisor'],
   },
 ]
+
+/**
+ * Entrée visible pour ce profil : prototype réservé au mode démo, et module optionnel
+ * présent dans la liste `modules` de l'entreprise.
+ */
+export function isNavigationItemVisible(
+  item: NavigationItem,
+  role: UserRole,
+  context: { mockMode: boolean; hasModule: (module: TenantModule) => boolean },
+) {
+  return item.allowedRoles.includes(role)
+    && (context.mockMode || !item.prototypeOnly)
+    && (!item.requiredModule || context.hasModule(item.requiredModule))
+}

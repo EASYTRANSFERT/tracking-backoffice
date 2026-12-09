@@ -1,3 +1,4 @@
+import type { TenantModule } from '@/types/payroll'
 import type { ApiUserRole } from '@/types/user'
 
 /** Profils admis dans le back-office. Les chefs d'équipe et les agents n'utilisent que l'application mobile. */
@@ -10,6 +11,8 @@ export interface NavigationItem {
   iconSrc?: string
   allowedRoles: UserRole[]
   prototypeOnly?: boolean
+  /** Entrée affichée seulement si l'entreprise a activé ce module (`modules` de GET /platform/tenants/{id}). */
+  requiredModule?: TenantModule
 }
 
 const dashboardRoleByApiRole: Partial<Record<ApiUserRole, UserRole>> = {

@@ -1,3 +1,5 @@
+import type { TenantModule } from '@/types/payroll'
+
 export type CompanyStatus = 'active' | 'pending' | 'suspended'
 export type OfferStatus = 'active' | 'inactive'
 
@@ -18,6 +20,8 @@ export interface Company {
   suspensionReason?: string
   contractFrom?: string
   contractTo?: string
+  /** Modules optionnels activés par l'opérateur (`PAYROLL` : paie). */
+  modules?: TenantModule[]
 }
 
 export interface CompanyInput {

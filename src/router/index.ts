@@ -100,6 +100,12 @@ const router = createRouter({
           meta: { title: 'Supervision', allowedRoles: ['operator'] },
         },
         {
+          path: 'banks',
+          name: 'banks',
+          component: () => import('@/pages/operator/BanksPage.vue'),
+          meta: { title: 'Banques', allowedRoles: ['operator'] },
+        },
+        {
           path: 'audit-logs',
           name: 'audit-logs',
           component: () => import('@/pages/AuditLogsPage.vue'),
@@ -303,6 +309,13 @@ const router = createRouter({
           name: 'admin-qr-codes',
           component: () => import('@/pages/administrator/QrCodesPage.vue'),
           meta: { title: 'QR codes', allowedRoles: ['administrator'] },
+        },
+        {
+          // Module Paie : un seul écran à onglets (?tab=rates|bank-details|sheets), masqué si le module n'est pas activé.
+          path: 'payroll',
+          name: 'admin-payroll',
+          component: () => import('@/pages/administrator/PayrollPage.vue'),
+          meta: { title: 'Paie', allowedRoles: ['administrator'], requiredModule: 'PAYROLL' },
         },
         {
           path: 'audit-logs',

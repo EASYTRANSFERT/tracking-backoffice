@@ -17,11 +17,15 @@ import { getApiErrorMessage } from '@/utils/api-error'
 import { assignableRoleOptions, roleLabels, userRoleErrorMessage } from '@/utils/user-role'
 import { useDeviceStore } from '@/stores/device.store'
 import { useAdministratorStore } from '@/stores/administrator.store'
+import { usePayrollStore } from '@/stores/payroll.store'
+import { bankLabel } from '@/utils/payroll'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import type { EnterpriseUserRole } from '@/types/administrator'
 import type { DeviceResponse } from '@/types/device'
 const route = useRoute(); const store = useAdministratorStore(); const feedback = useUiFeedbackStore(); const user = computed(() => store.findUser(route.params.userId as string)); const team = computed(() => store.findTeam(user.value?.teamId)); const canReactivate = computed(() => store.canReactivateUsers)
 const router = useRouter(); const deviceStore = useDeviceStore(); const revocation = useDeviceRevocation(); const userId = computed(() => route.params.userId as string); const devices = computed(() => deviceStore.devicesByUser[userId.value] ?? [])
+const payroll = usePayrollStore(); const bankName = computed(() => { const id = user.value?.bankId; if (!id) return 'Non renseignée'; const bank = payroll.findBank(id); return bank ? bankLabel(bank) : 'Banque archivée' })
+onMounted(() => { payroll.loadBanks().catch(() => undefined) })
 const viewDevice = (device: DeviceResponse) => router.push({ name: 'admin-device-details', params: { deviceId: device.id } })
 onMounted(() => { store.ensureUsers([userId.value]).catch(() => undefined); store.loadTeamOptions().catch(() => undefined); deviceStore.loadUserDevices(userId.value).catch((error) => feedback.error(getApiErrorMessage(error, 'Impossible de charger les appareils de cet utilisateur.'))) })
 // Seuls les comptes mobiles (agents, chefs d'équipe, superviseurs généraux) ont un téléphone ; un compte désactivé ne peut pas en changer.
@@ -95,6 +99,14 @@ async function changeStatus() { if (!user.value) return; const wasDisabled = use
         <div>
           <p class="text-xs text-[#848484]">Matricule</p>
           <p class="mt-1 font-medium">{{ user.employeeNumber }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#848484]">Numéro de compte</p>
+          <p class="mt-1 font-medium break-all">{{ user.accountNumber || 'Non renseigné' }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#848484]">Banque</p>
+          <p class="mt-1 font-medium">{{ bankName }}</p>
         </div>
         <div>
           <p class="text-xs text-[#848484]">Équipe</p>

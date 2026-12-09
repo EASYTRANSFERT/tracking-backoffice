@@ -29,6 +29,10 @@ export interface UserResponse {
   profilePhotoUrl?: string
   /** Durée de validité de profilePhotoUrl, en secondes (300 par défaut). */
   profilePhotoUrlExpiresIn?: number
+  /** RIB ou numéro mobile money. Rendu à l'administrateur seulement. */
+  accountNumber?: string
+  /** Banque du compte (GET /banks). Rendue à l'administrateur seulement. */
+  bankId?: string
 }
 
 export interface CreateUserRequest {
@@ -39,6 +43,10 @@ export interface CreateUserRequest {
   role: ApiUserRole | ApiUserRole[]
   teamId?: string
   password?: string
+  /** RIB ou numéro mobile money, 64 caractères au plus. Facultatif. */
+  accountNumber?: string
+  /** Banque choisie dans GET /banks (422 BANK_INVALID sinon). Facultative. */
+  bankId?: string
 }
 
 export interface CreateTenantUserRequest extends CreateUserRequest {
@@ -46,7 +54,12 @@ export interface CreateTenantUserRequest extends CreateUserRequest {
 }
 
 /** Ni le rôle (PUT /users/{id}/roles) ni le mot de passe (PATCH /users/{id}/password, le sien seulement) ne se changent ici ; seuls les champs modifiés sont envoyés. */
-export type UpdateUserRequest = Partial<Omit<CreateUserRequest, 'role' | 'password'>>
+export type UpdateUserRequest = Partial<Omit<CreateUserRequest, 'role' | 'password' | 'accountNumber' | 'bankId'>> & {
+  /** `null` efface le numéro de compte. */
+  accountNumber?: string | null
+  /** `null` retire la banque. */
+  bankId?: string | null
+}
 
 export interface UpdatePasswordRequest {
   currentPassword: string

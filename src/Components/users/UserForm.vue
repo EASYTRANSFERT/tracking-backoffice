@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { ACCOUNT_NUMBER_MAX_LENGTH, groupBankOptions } from '@/utils/payroll'
 import type { EnterpriseUser, EnterpriseUserInput, EnterpriseUserRole, Team } from '@/types/administrator'
+import type { BankResponse } from '@/types/payroll'
 
 const props = withDefaults(defineProps<{
   user?: EnterpriseUser
@@ -12,6 +14,12 @@ const props = withDefaults(defineProps<{
   submitLabel?: string
   /** Compte invité par courriel à choisir son mot de passe : aucun mot de passe temporaire. */
   invitation?: boolean
+  /** Numéro de compte et banque (fiche employé de l'administrateur) : liste de GET /banks. */
+  banks?: BankResponse[]
+  showBankDetails?: boolean
+  banksLoading?: boolean
+  /** 422 BANK_INVALID, affiché sous la banque. */
+  bankError?: string | null
 }>(), {
   loading: false,
   fixedRole: undefined,
@@ -19,6 +27,10 @@ const props = withDefaults(defineProps<{
   description: 'Identité, accès et affectation dans l’entreprise',
   submitLabel: undefined,
   invitation: false,
+  banks: () => [],
+  showBankDetails: false,
+  banksLoading: false,
+  bankError: null,
 })
 const emit = defineEmits<{ submit: [payload: EnterpriseUserInput]; cancel: []; dirtyChange: [dirty: boolean] }>()
 const form = ref()
@@ -28,7 +40,15 @@ const data = reactive<EnterpriseUserInput>({
   lastName: props.user?.lastName ?? '', email: props.user?.email ?? '', phone: props.user?.phone ?? '',
   role: props.fixedRole ?? props.user?.role ?? 'agent', teamId: props.user?.teamId,
   password: '', currentPassword: '',
+  accountNumber: props.user?.accountNumber ?? '', bankId: props.user?.bankId,
 })
+// Banques groupées Banques / Mobile Money ; une banque archivée depuis reste affichée pour pouvoir la retirer.
+const bankItems = computed(() => {
+  const items = groupBankOptions(props.banks)
+  const known = props.banks.some((bank) => bank.id === data.bankId)
+  return data.bankId && !known && !props.banksLoading ? [...items, { title: 'Banque archivée ou retirée du catalogue', value: data.bankId }] : items
+})
+const accountNumberRule = (value: string) => (value ?? '').trim().length <= ACCOUNT_NUMBER_MAX_LENGTH || `${ACCOUNT_NUMBER_MAX_LENGTH} caractères au plus`
 // Un administrateur ne crée pas d'autre administrateur : le choix n'existe pas, sauf pour afficher le rôle d'un compte administrateur existant (liste désactivée).
 const roleOptions = computed(() => [
   ...(props.user?.role === 'administrator' ? [{ title: 'Administrateur', value: 'administrator' }] : []),
@@ -81,6 +101,8 @@ async function submit() {
     phone: normalizePhone(data.phone),
     teamId: data.teamId || undefined,
     photo: showPhoto.value ? photoFile.value : undefined,
+    accountNumber: props.showBankDetails ? data.accountNumber?.trim() ?? '' : undefined,
+    bankId: props.showBankDetails ? data.bankId ?? '' : undefined,
   })
 }
 </script>
@@ -129,6 +151,11 @@ async function submit() {
           :hint="data.role === 'teamLeader' ? 'Facultatif — le chef sera rattaché à l’équipe dont il prendra la tête.' : 'Facultatif — l’agent pourra être ajouté à une équipe plus tard.'"
           persistent-hint
         />
+        <template v-if="showBankDetails">
+          <div class="md:col-span-2 mt-2 flex items-center gap-2 text-sm font-semibold text-[#292d38]"><v-icon icon="mdi-bank-outline" size="18" color="primary" />Coordonnées bancaires <span class="text-xs font-normal text-[#747985]">— facultatives, reprises sur la fiche de paie</span></div>
+          <v-text-field v-model="data.accountNumber" label="Numéro de compte" placeholder="RIB ou numéro mobile money" :counter="ACCOUNT_NUMBER_MAX_LENGTH" :maxlength="ACCOUNT_NUMBER_MAX_LENGTH" :rules="[accountNumberRule]" clearable />
+          <v-select v-model="data.bankId" label="Banque" :items="bankItems" :loading="banksLoading" :error-messages="bankError ?? undefined" clearable no-data-text="Aucune banque au catalogue" />
+        </template>
         <v-alert v-if="!user && data.role === 'generalSupervisor'" type="info" variant="tonal" density="compact" class="md:col-span-2 mt-2">
           Le superviseur général utilise l’application mobile : il l’activera sur son téléphone avec son matricule et le code SMS reçu. Ni e-mail ni mot de passe.
         </v-alert>

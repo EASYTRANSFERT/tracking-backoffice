@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBusy } from '@/composables/useBusy'
 import { getApiErrorMessage } from '@/utils/api-error'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import AppSectionCard from '@/Components/common/AppSectionCard.vue'
@@ -9,6 +9,7 @@ import AppSnackbar from '@/Components/common/AppSnackbar.vue'
 import AppStatusChip from '@/Components/AppStatusChip.vue'
 import CompanyStatusDialog from '@/Components/companies/CompanyStatusDialog.vue'
 import CompanyAuditTimeline from '@/Components/companies/CompanyAuditTimeline.vue'
+import CompanyModulesCard from '@/Components/companies/CompanyModulesCard.vue'
 import PageHeader from '@/Components/layout/PageHeader.vue'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
@@ -38,6 +39,8 @@ async function resendInvitation(userId: string) {
     resendingId.value = undefined
   }
 }
+// La liste des entreprises peut dater : l'état des modules est relu sur la fiche.
+onMounted(() => { store.refreshCompany(companyId.value).catch(() => undefined) })
 const formattedDate = computed(() => company.value ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date(company.value.createdAt)) : '')
 
 const statusChange = useBusy()
@@ -94,6 +97,7 @@ async function updateStatus(reason: string) {
           <AppSectionCard title="Offre attribuée" description="Formule actuellement appliquée" icon="mdi-cash-multiple">
             <template v-if="offer"><p class="text-2xl font-bold text-[#252830]">{{ offer.name }}</p><p class="mt-2 text-sm leading-6 text-[#747985]">{{ offer.description }}</p><v-divider class="my-5" /><div class="flex justify-between text-sm"><span class="text-[#747985]">Limite d’agents</span><strong>{{ offer.maxActiveAgents }}</strong></div></template>
           </AppSectionCard>
+          <CompanyModulesCard class="mt-6" :company="company" />
           <AppSectionCard v-if="administrators.length" class="mt-6" title="Administrateurs" description="Comptes créés pendant cette session" icon="mdi-account-key-outline">
             <div class="space-y-4">
               <div v-for="admin in administrators" :key="admin.id" class="space-y-2">
