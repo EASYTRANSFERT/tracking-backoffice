@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { RouterLink, useRoute } from 'vue-router'
 import AppLogo from '@/Components/common/AppLogo.vue'
-import { dashboardNavigation } from '@/config/dashboard-navigation'
+import { dashboardNavigation, isNavigationItemVisible } from '@/config/dashboard-navigation'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { useAuthStore } from '@/stores/auth.store'
 
 const drawer = defineModel<boolean>({ default: true })
@@ -11,13 +12,12 @@ const route = useRoute()
 const authStore = useAuthStore()
 const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
 const { activeRole } = storeToRefs(authStore)
+const { hasModule } = useTenantModules()
 
 const navigationItems = computed(() => {
   if (!activeRole.value) return []
 
-  return dashboardNavigation.filter(
-    (item) => item.allowedRoles.includes(activeRole.value!) && (mockMode || !item.prototypeOnly),
-  )
+  return dashboardNavigation.filter((item) => isNavigationItemVisible(item, activeRole.value!, { mockMode, hasModule }))
 })
 
 const settingsRoute = computed(() => {

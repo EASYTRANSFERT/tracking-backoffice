@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
+import { tenantModuleDisabledResponse } from '@/mocks/tenant-module-mock'
+
 import type { AuditLogResponse } from '@/types/audit'
 import type { MissionResponse } from '@/types/mission'
 import type { SiteResponse } from '@/types/site'
@@ -15,6 +17,8 @@ interface ZoneMockData {
   missions: () => MissionResponse[]
   sites: () => SiteResponse[]
   teams: () => TeamResponse[]
+  /** Module « Zones et suivi en direct » activé pour l'entreprise ; absent : activé. */
+  trackingEnabled?: () => boolean
 }
 
 /** Comptes superviseur général fictifs (voir auth-users) : l'un suit Cocody (et le Plateau, archivé), l'autre Yopougon. */
@@ -69,7 +73,9 @@ export function createZoneMock(data: ZoneMockData) {
   // Un superviseur général en attente d'activation peut déjà être désigné ; un compte désactivé, non.
   const isDesignableGeneralSupervisor = (userId: string) =>
     data.users().some((user) => user.id === userId && user.status !== 'DISABLED' && user.roles.includes('GENERAL_SUPERVISOR'))
-  const activeZoneIdsOf = (userId: string) =>
+  const trackingOn = () => data.trackingEnabled?.() ?? true
+  // Module coupé : un superviseur général ne supervise plus rien (listes vides, comme trc-server).
+  const activeZoneIdsOf = (userId: string) => !trackingOn() ? new Set<string>() :
     new Set(zones.filter((zone) => zone.status === 'ACTIVE' && zone.generalSupervisorUserIds.includes(userId)).map((zone) => zone.id))
 
   /** Filtre du périmètre de l'appelant ; null : aucune restriction (administrateur, opérateur…). */
@@ -108,6 +114,7 @@ export function createZoneMock(data: ZoneMockData) {
   /** Contrôle du zoneId d'une mission : zone connue et active. */
   function zoneProblem(zoneId: string | null | undefined, problem: Problem): Response | undefined {
     if (!zoneId) return undefined
+    if (!trackingOn()) return tenantModuleDisabledResponse('TRACKING')
     const zone = zones.find((item) => item.id === zoneId)
     if (!zone) return problem(404, 'NOT_FOUND', 'Zone introuvable.')
     if (zone.status === 'ARCHIVED') return problem(409, 'ZONE_ARCHIVED', 'Cette zone est archivée.')
@@ -228,5 +235,8 @@ export function createZoneMock(data: ZoneMockData) {
     ]
   }
 
-  return { missionScope, siteScope, auditScope, zoneProblem, siteZoneProblem, handlers }
+  /** Zone fictive par identifiant (suivi en direct : ses superviseurs généraux). */
+  const findZone = (id: string) => zones.find((zone) => zone.id === id)
+
+  return { missionScope, siteScope, auditScope, zoneProblem, siteZoneProblem, findZone, handlers }
 }

@@ -7,9 +7,12 @@ import type {
   SetZoneGeneralSupervisorsRequest,
   UpdateZoneRequest,
   ZoneListQuery,
+  ZoneLiveResponse,
   ZonePageResponse,
   ZoneResponse,
   ZoneSiteListQuery,
+  ZoneTracksQuery,
+  ZoneTracksResponse,
 } from '@/types/zone'
 import type { SitePageResponse } from '@/types/site'
 
@@ -37,6 +40,18 @@ export const zoneService = {
   /** Sites de la zone, paginés comme GET /sites (une zone archivée reste consultable). */
   async listSites(id: string, query: ZoneSiteListQuery = {}): Promise<SitePageResponse> {
     const response = await apiClient.get<SitePageResponse>(`/zones/${id}/sites`, { params: query })
+    return response.data
+  },
+
+  /** Position en direct des personnes dont le suivi est en cours (ADMIN). */
+  async live(id: string): Promise<ZoneLiveResponse> {
+    const response = await apiClient.get<ZoneLiveResponse>(`/zones/${id}/live`)
+    return response.data
+  },
+
+  /** Traces d'une journée, une par plage de planning (ADMIN). Une page : voir loadZoneTracks pour `truncated`. */
+  async tracks(id: string, query: ZoneTracksQuery = {}): Promise<ZoneTracksResponse> {
+    const response = await apiClient.get<ZoneTracksResponse>(`/zones/${id}/tracks`, { params: query })
     return response.data
   },
 

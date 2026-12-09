@@ -12,11 +12,14 @@ import { userService } from '@/Services/user.service'
 import { getDashboardRoles } from '@/types/roles'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useAuditStore } from '@/stores/audit.store'
+import { useBankStore } from '@/stores/bank.store'
 import { useDemoRequestStore } from '@/stores/demo-request.store'
+import { usePayrollStore } from '@/stores/payroll.store'
 import { usePeriodStore } from '@/stores/period.store'
 import { usePermissionStore } from '@/stores/permission.store'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
+import { useTenantModulesStore } from '@/stores/tenant-modules.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import { useZoneStore } from '@/stores/zone.store'
 
@@ -28,6 +31,10 @@ import type { TenantResponse } from '@/types/platform'
 import type { UserRole } from '@/types/roles'
 import type { UserResponse } from '@/types/user'
 import type { UpdatePasswordRequest } from '@/types/user'
+
+const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
+/** Entreprise de l'administrateur de démonstration (src/mocks/operator-data.ts). */
+const MOCK_TENANT_ID = 'company-solibra'
 
 const SESSION_EXPIRED_MESSAGE = 'Votre session a expiré, reconnectez-vous.'
 
@@ -306,9 +313,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  // L'identifiant de l'entreprise (tid) est porté par le jeton d'accès.
+  // L'identifiant de l'entreprise (tid) est porté par le jeton d'accès. Le faux jeton du mode démo n'en a pas :
+  // l'entreprise de démonstration le remplace (nom, logo et modules optionnels comme le menu Paie).
   async function loadTenant() {
-    const tenantId = readAccessTokenClaims(accessToken.value)?.tid
+    const tenantId = readAccessTokenClaims(accessToken.value)?.tid ?? (mockMode ? MOCK_TENANT_ID : undefined)
     if (!tenantId || activeRole.value === 'operator') return
 
     try {
@@ -380,6 +388,9 @@ export const useAuthStore = defineStore('auth', () => {
     usePeriodStore().resetData()
     useZoneStore().resetData()
     usePermissionStore().resetData()
+    usePayrollStore().resetData()
+    useBankStore().resetData()
+    useTenantModulesStore().reset()
   }
 
   function resetAuthentication() {

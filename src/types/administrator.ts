@@ -18,6 +18,10 @@ export interface EnterpriseUser {
   createdAt: string
   /** URL signée temporaire (5 min) : relire l'utilisateur pour en obtenir une neuve. */
   photoUrl?: string
+  /** RIB ou numéro mobile money (facultatif). */
+  accountNumber?: string
+  /** Banque du compte, choisie dans GET /banks (facultative). */
+  bankId?: string
 }
 
 export type EnterpriseUserInput = Omit<EnterpriseUser, 'id' | 'status' | 'createdAt' | 'photoUrl'> & {

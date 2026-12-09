@@ -6,6 +6,9 @@ import PageHeader from '@/Components/layout/PageHeader.vue'
 import ZoneFormDialog from '@/Components/zones/ZoneFormDialog.vue'
 import ZoneMap from '@/Components/zones/ZoneMap.vue'
 import ZoneSitesCard from '@/Components/zones/ZoneSitesCard.vue'
+import TrackedPeoplePanel from '@/Components/zones/TrackedPeoplePanel.vue'
+import { useTenantModules } from '@/composables/useTenantModules'
+import { useZoneTracking } from '@/composables/useZoneTracking'
 import { zoneService } from '@/Services/zone.service'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useAuthStore } from '@/stores/auth.store'
@@ -17,8 +20,9 @@ import { formatLongDateTime } from '@/utils/date-format'
 import { listAllPages } from '@/utils/pagination'
 import { fullName } from '@/utils/people'
 import { zoneErrorMessage } from '@/utils/zone-error'
+import { clampTrackDate, DEFAULT_COMPANY_TIMEZONE, trackDateBounds } from '@/utils/zone-tracking'
 import type { SiteResponse } from '@/types/site'
-import type { ZoneResponse } from '@/types/zone'
+import type { TrackedRole, ZoneResponse } from '@/types/zone'
 
 /**
  * Détail d'une zone : la carte est la vue principale (commune en pointillé, sites en trait plein), la liste des sites
@@ -97,6 +101,47 @@ function viewSite(site: SiteResponse) {
   else void router.push({ name: 'admin-site-details', params: { siteId: site.id } })
 }
 const backRoute = computed(() => ({ name: readonly.value ? 'general-supervisor-zones' : 'admin-zones' }))
+
+// Suivi en direct (administrateur) : positions et traces des chefs d'équipe et superviseurs généraux pendant leur planning.
+const timeZone = computed(() => auth.tenant?.timezone || DEFAULT_COMPANY_TIMEZONE)
+const dateBounds = ref(trackDateBounds(new Date(), timeZone.value))
+const trackDate = ref(dateBounds.value.max)
+watch(timeZone, (value) => { dateBounds.value = trackDateBounds(new Date(), value); trackDate.value = clampTrackDate(trackDate.value, dateBounds.value) })
+function changeTrackDate(value: string) {
+  dateBounds.value = trackDateBounds(new Date(), timeZone.value)
+  trackDate.value = clampTrackDate(value, dateBounds.value)
+}
+// Les rappels n'ont lieu que tant que la carte est affichée.
+// Couches de suivi en direct : seulement avec le module « Zones et suivi en direct ».
+const tenantModules = useTenantModules()
+const showTracking = computed(() => !readonly.value && tenantModules.trackingEnabled.value)
+const trackingEnabled = computed(() => showTracking.value && Boolean(zone.value) && tab.value === 'map')
+const tracking = useZoneTracking({ zoneId: computed(() => zone.value?.id), date: trackDate, enabled: trackingEnabled, timeZone })
+const { live, tracks, serverTime, isToday } = tracking
+const hiddenTrackIds = ref<string[]>([])
+const roleFilter = ref<TrackedRole | 'ALL'>('ALL')
+const selectedUserId = ref<string | null>(null)
+const showAccuracy = ref(false)
+const showArrows = ref(false)
+const matchesRole = (role: TrackedRole) => roleFilter.value === 'ALL' || roleFilter.value === role
+const visibleLiveIds = computed(() => live.value.filter((person) => matchesRole(person.role)).map((person) => person.userId))
+const visibleTrackIds = computed(() => tracks.value
+  .filter((track) => matchesRole(track.role) && !hiddenTrackIds.value.includes(track.userId))
+  .map((track) => track.userId))
+watch(trackDate, () => { selectedUserId.value = null })
+// Photos des personnes suivies, quand l'API les connaît (sinon : initiales).
+watch(() => live.value.map((person) => person.userId).join(), () => {
+  administratorStore.ensureUsers(live.value.map((person) => person.userId)).catch(() => undefined)
+})
+const trackedPhotoUrl = (userId: string) => administratorStore.findUser(userId)?.photoUrl
+const trackedSiteName = (siteId: string) => mapSites.value.find((site) => site.id === siteId)?.name
+const zoneMap = ref<InstanceType<typeof ZoneMap>>()
+function focusPerson(userId: string) {
+  selectedUserId.value = selectedUserId.value === userId ? null : userId
+  if (!selectedUserId.value) return
+  hiddenTrackIds.value = hiddenTrackIds.value.filter((id) => id !== userId)
+  zoneMap.value?.focusPerson(userId)
+}
 
 // Modification (administrateur), dont la cartographie d'une zone créée avant les communes.
 const dialog = ref(false)
@@ -180,18 +225,66 @@ async function save(input: ZoneInput) {
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-dashed border-[#d80f16]" />Limites de la commune</span>
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#2e7d4f]" />Site actif</span>
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#848484]" />Site archivé</span>
+                <span v-if="showTracking" class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#1e62d0]" />Trace (couleur de la personne)</span>
                 <span class="ml-auto">{{ mapSites.length }} site{{ mapSites.length > 1 ? 's' : '' }}</span>
               </div>
-              <ZoneMap
-                :boundary="zone.commune?.boundary"
-                :sites="mapSites"
-                :mission-name="missionName"
-                :team-name="teamName"
-                :view-label="readonly ? 'Voir le planning' : 'Voir la fiche du site'"
-                :label="`Carte de la zone ${zone.name}`"
-                empty-text="Zone non cartographiée, sans site à afficher."
-                @view="viewSite"
-              />
+              <div v-if="showTracking" class="flex flex-wrap items-center gap-3">
+                <v-text-field
+                  :model-value="trackDate"
+                  type="date"
+                  label="Jour"
+                  density="compact"
+                  variant="outlined"
+                  hide-details
+                  :min="dateBounds.min"
+                  :max="dateBounds.max"
+                  class="max-w-[190px]"
+                  @update:model-value="changeTrackDate"
+                />
+                <v-btn v-if="!isToday" variant="text" size="small" prepend-icon="mdi-calendar-today" @click="changeTrackDate(dateBounds.max)">Aujourd’hui</v-btn>
+                <v-switch v-model="showAccuracy" :disabled="!isToday" color="primary" density="compact" hide-details label="Précision" />
+                <v-switch v-model="showArrows" color="primary" density="compact" hide-details label="Sens de déplacement" />
+              </div>
+              <v-alert v-if="showTracking && (tracking.liveError.value || tracking.tracksError.value)" type="error" variant="tonal" density="compact" :text="tracking.liveError.value ?? tracking.tracksError.value ?? undefined" />
+              <div :class="showTracking ? 'grid gap-4 lg:grid-cols-[1fr_300px]' : ''">
+                <ZoneMap
+                  ref="zoneMap"
+                  :boundary="zone.commune?.boundary"
+                  :sites="mapSites"
+                  :mission-name="missionName"
+                  :team-name="teamName"
+                  :view-label="readonly ? 'Voir le planning' : 'Voir la fiche du site'"
+                  :label="`Carte de la zone ${zone.name}`"
+                  empty-text="Zone non cartographiée, sans site à afficher."
+                  :tracking="showTracking"
+                  :live="live"
+                  :tracks="tracks"
+                  :server-time="serverTime"
+                  :time-zone="timeZone"
+                  :visible-live-ids="visibleLiveIds"
+                  :visible-track-ids="visibleTrackIds"
+                  :highlight-user-id="selectedUserId"
+                  :show-accuracy="showAccuracy"
+                  :show-arrows="showArrows"
+                  :photo-url="trackedPhotoUrl"
+                  :site-name="trackedSiteName"
+                  @view="viewSite"
+                />
+                <TrackedPeoplePanel
+                  v-if="showTracking"
+                  v-model:hidden-track-ids="hiddenTrackIds"
+                  v-model:role-filter="roleFilter"
+                  class="lg:h-[520px]"
+                  :live="live"
+                  :tracks="tracks"
+                  :server-time="serverTime"
+                  :is-today="isToday"
+                  :selected-user-id="selectedUserId"
+                  :loading="tracking.loading.value"
+                  @focus="focusPerson"
+                />
+              </div>
+              <p v-if="showTracking" class="text-xs text-[#747985]">Positions relevées uniquement pendant le planning, conservées 30 jours.</p>
             </div>
           </v-window-item>
           <v-window-item value="list">

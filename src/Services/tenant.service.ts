@@ -11,6 +11,7 @@ import type {
   TenantSettings,
   UpdateTenantRequest,
 } from '@/types/platform'
+import type { SetTenantModulesRequest } from '@/types/tenant-module'
 import type { CreateTenantUserRequest, UserResponse } from '@/types/user'
 
 export const tenantService = {
@@ -71,6 +72,12 @@ export const tenantService = {
 
   async assignPlan(id: string, payload: AssignTenantPlanRequest): Promise<TenantResponse> {
     const response = await apiClient.put<TenantResponse>(`/platform/tenants/${id}/plan`, payload, { headers: idempotencyHeaders() })
+    return response.data
+  },
+
+  /** Remplace la liste des modules optionnels ; une liste vide les coupe tous (les données sont conservées). */
+  async setModules(id: string, payload: SetTenantModulesRequest): Promise<TenantResponse> {
+    const response = await apiClient.put<TenantResponse>(`/platform/tenants/${id}/modules`, payload, { headers: idempotencyHeaders() })
     return response.data
   },
 

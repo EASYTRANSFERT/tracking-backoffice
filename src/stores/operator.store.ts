@@ -10,6 +10,8 @@ import type { OfferResponse, TenantResponse } from '@/types/platform'
 import type { Company, CompanyInput, Offer, OfferInput, SupportIntervention } from '@/types/operator'
 import type { EnterpriseUserInput } from '@/types/administrator'
 import type { UserResponse } from '@/types/user'
+import type { TenantModule } from '@/types/tenant-module'
+import { toggledModules } from '@/utils/tenant-modules'
 
 const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
 
@@ -27,6 +29,7 @@ function mapTenant(tenant: TenantResponse): Company {
     suspensionReason: tenant.suspensionReason ?? undefined,
     contractFrom: tenant.contractFrom,
     contractTo: tenant.contractTo ?? undefined,
+    modules: tenant.modules ?? [],
   }
 }
 
@@ -95,6 +98,14 @@ export const useOperatorStore = defineStore('operator', () => {
     return company
   }
 
+  /** Relit une entreprise (modules, statut) sans perdre les données propres à l'écran. */
+  async function refreshCompany(id: string) {
+    const previous = getCompanyById(id)
+    const company = mapTenant(await tenantService.findOne(id))
+    replaceCompany(previous ? { ...previous, ...company, activeAgents: previous.activeAgents } : company)
+    return getCompanyById(id)
+  }
+
   async function createCompany(input: CompanyInput) {
     const tenant = await tenantService.create({
       name: input.legalName,
@@ -143,6 +154,14 @@ export const useOperatorStore = defineStore('operator', () => {
 
   async function reactivateCompany(id: string) {
     replaceCompany(mapTenant(await tenantService.activate(id)))
+  }
+
+  /** Active ou coupe un module optionnel : PUT /platform/tenants/{id}/modules avec la liste complète. Les données du module sont conservées. */
+  async function setCompanyModule(id: string, module: TenantModule, enabled: boolean) {
+    const company = getCompanyById(id)
+    if (!company) throw new Error('Entreprise introuvable.')
+    const tenant = await tenantService.setModules(id, { modules: toggledModules(company.modules, module, enabled) })
+    replaceCompany({ ...company, ...mapTenant(tenant), activeAgents: company.activeAgents })
   }
 
   /**
@@ -203,7 +222,7 @@ export const useOperatorStore = defineStore('operator', () => {
   return {
     companies, offers, activities, supportInterventions, isLoading, hasLoaded, canUpdateOffers,
     activeCompaniesCount, suspendedCompaniesCount, activeOffersCount, activeAgentsCount,
-    getCompanyById, getOfferById, loadCatalog, loadCompany,
+    getCompanyById, getOfferById, loadCatalog, loadCompany, refreshCompany, setCompanyModule,
     createCompany, updateCompany, suspendCompany, reactivateCompany,
     createCompanyAdministrator, resendAdministratorInvitation, invitedAdministrators,
     createOffer, updateOffer, createSupportIntervention,

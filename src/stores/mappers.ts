@@ -74,6 +74,8 @@ export function mapUser(user: UserResponse): EnterpriseUser {
     status: user.status === 'ACTIVE' ? 'active' : user.status === 'DISABLED' ? 'disabled' : 'invited',
     createdAt: user.createdAt,
     photoUrl: user.profilePhotoUrl,
+    accountNumber: user.accountNumber || undefined,
+    bankId: user.bankId || undefined,
   }
 }
 

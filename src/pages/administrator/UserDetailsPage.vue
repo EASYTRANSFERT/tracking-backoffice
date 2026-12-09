@@ -10,17 +10,23 @@ import DeviceTable from '@/Components/devices/DeviceTable.vue'
 import PageHeader from '@/Components/layout/PageHeader.vue'
 import TotpConfirmDialog from '@/Components/security/TotpConfirmDialog.vue'
 import UserAvatar from '@/Components/users/UserAvatar.vue'
+import WorkScheduleCard from '@/Components/users/WorkScheduleCard.vue'
 import { useDeviceRevocation } from '@/composables/useDeviceRevocation'
 import { useBusy } from '@/composables/useBusy'
 import { getApiErrorMessage } from '@/utils/api-error'
-import { assignableRoleOptions, roleLabels, userRoleErrorMessage } from '@/utils/user-role'
+import { assignableRoleOptions, roleLabels, userRoleErrorMessage, withoutTrackingRoles } from '@/utils/user-role'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { useDeviceStore } from '@/stores/device.store'
 import { useAdministratorStore } from '@/stores/administrator.store'
+import { usePayrollStore } from '@/stores/payroll.store'
+import { bankLabel } from '@/utils/payroll'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import type { EnterpriseUserRole } from '@/types/administrator'
 import type { DeviceResponse } from '@/types/device'
 const route = useRoute(); const store = useAdministratorStore(); const feedback = useUiFeedbackStore(); const user = computed(() => store.findUser(route.params.userId as string)); const team = computed(() => store.findTeam(user.value?.teamId)); const canReactivate = computed(() => store.canReactivateUsers)
 const router = useRouter(); const deviceStore = useDeviceStore(); const revocation = useDeviceRevocation(); const userId = computed(() => route.params.userId as string); const devices = computed(() => deviceStore.devicesByUser[userId.value] ?? [])
+const payroll = usePayrollStore(); const bankName = computed(() => { const id = user.value?.bankId; if (!id) return 'Non renseignée'; const bank = payroll.findBank(id); return bank ? bankLabel(bank) : 'Banque archivée' })
+onMounted(() => { payroll.loadBanks().catch(() => undefined) })
 const viewDevice = (device: DeviceResponse) => router.push({ name: 'admin-device-details', params: { deviceId: device.id } })
 onMounted(() => { store.ensureUsers([userId.value]).catch(() => undefined); store.loadTeamOptions().catch(() => undefined); deviceStore.loadUserDevices(userId.value).catch((error) => feedback.error(getApiErrorMessage(error, 'Impossible de charger les appareils de cet utilisateur.'))) })
 // Seuls les comptes mobiles (agents, chefs d'équipe, superviseurs généraux) ont un téléphone ; un compte désactivé ne peut pas en changer.
@@ -36,6 +42,9 @@ async function replaceDevice(reason: string | undefined, code: string) {
   } catch (error) { replacementError.value = getApiErrorMessage(error, 'Impossible d’autoriser le changement de téléphone.') }
 }
 // Le rôle se change seul (PUT /users/{id}/roles), avec un code TOTP ; l'administrateur n'est ni attribuable ni modifiable ici.
+// Sans le module « Zones et suivi en direct » : ni rôle Superviseur général à attribuer, ni horaires de suivi.
+const { trackingEnabled } = useTenantModules()
+const roleOptions = computed(() => withoutTrackingRoles(assignableRoleOptions, trackingEnabled.value, user.value?.role))
 const canChangeRole = computed(() => Boolean(user.value) && user.value!.role !== 'administrator' && user.value!.status !== 'disabled')
 const selectedRole = ref<Exclude<EnterpriseUserRole, 'administrator'>>()
 const roleChanged = computed(() => Boolean(selectedRole.value) && selectedRole.value !== user.value?.role)
@@ -96,6 +105,14 @@ async function changeStatus() { if (!user.value) return; const wasDisabled = use
           <p class="mt-1 font-medium">{{ user.employeeNumber }}</p>
         </div>
         <div>
+          <p class="text-xs text-[#848484]">Numéro de compte</p>
+          <p class="mt-1 font-medium break-all">{{ user.accountNumber || 'Non renseigné' }}</p>
+        </div>
+        <div>
+          <p class="text-xs text-[#848484]">Banque</p>
+          <p class="mt-1 font-medium">{{ bankName }}</p>
+        </div>
+        <div>
           <p class="text-xs text-[#848484]">Équipe</p>
           <p class="mt-1 font-medium">{{ team?.name ?? 'Aucune' }}</p>
         </div>
@@ -103,7 +120,7 @@ async function changeStatus() { if (!user.value) return; const wasDisabled = use
           <p class="text-xs text-[#848484]">Rôle</p>
           <p v-if="!canChangeRole" class="mt-1 font-medium">{{ roleLabels[user.role] }}</p>
           <div v-else class="mt-1 flex items-start gap-2">
-            <v-select v-model="selectedRole" :items="assignableRoleOptions" density="compact" hide-details aria-label="Rôle" class="min-w-0 flex-1" />
+            <v-select v-model="selectedRole" :items="roleOptions" density="compact" hide-details aria-label="Rôle" class="min-w-0 flex-1" />
             <v-btn color="primary" variant="flat" :disabled="!roleChanged" @click="openRoleDialog">Enregistrer</v-btn>
           </div>
         </div>
@@ -123,5 +140,5 @@ async function changeStatus() { if (!user.value) return; const wasDisabled = use
           <AppStatusChip :status="user.status" />
         </div>
         <v-divider class="my-5" />
-        <v-btn block variant="tonal" :color="user.status === 'disabled' ? 'success' : 'error'" :prepend-icon="user.status === 'disabled' ? 'mdi-account-check-outline' : 'mdi-account-off-outline'" :loading="statusChange.isBusy.value" @click="changeStatus">{{ user.status === 'disabled' ? 'Réactiver le compte' : 'Désactiver le compte' }}</v-btn></v-card-text></v-card></div><v-card v-if="user" class="mt-6 overflow-hidden"><v-card-title class="d-flex align-center px-6 py-5">Appareils<v-spacer /><v-btn v-if="canReplaceDevice" :disabled="!devices.length" :class="{ '!bg-[#ececec] !text-kaybic-grey !opacity-100': !devices.length }" variant="tonal" color="warning" size="small" prepend-icon="mdi-cellphone-sync" @click="openReplacement">Changer de téléphone</v-btn></v-card-title><v-divider /><DeviceTable v-if="devices.length" :devices="devices" :agent-name="deviceStore.agentName" :show-agent="false" @view="viewDevice" @revoke="revocation.open" /><AppEmptyState v-else icon="mdi-cellphone-off" title="Aucun appareil" description="L’appareil apparaîtra ici quand l’utilisateur activera l’application mobile." /></v-card>
+        <v-btn block variant="tonal" :color="user.status === 'disabled' ? 'success' : 'error'" :prepend-icon="user.status === 'disabled' ? 'mdi-account-check-outline' : 'mdi-account-off-outline'" :loading="statusChange.isBusy.value" @click="changeStatus">{{ user.status === 'disabled' ? 'Réactiver le compte' : 'Désactiver le compte' }}</v-btn></v-card-text></v-card></div><WorkScheduleCard v-if="trackingEnabled && user?.role === 'generalSupervisor'" :user-id="user.id" class="mt-6" /><v-card v-if="user" class="mt-6 overflow-hidden"><v-card-title class="d-flex align-center px-6 py-5">Appareils<v-spacer /><v-btn v-if="canReplaceDevice" :disabled="!devices.length" :class="{ '!bg-[#ececec] !text-kaybic-grey !opacity-100': !devices.length }" variant="tonal" color="warning" size="small" prepend-icon="mdi-cellphone-sync" @click="openReplacement">Changer de téléphone</v-btn></v-card-title><v-divider /><DeviceTable v-if="devices.length" :devices="devices" :agent-name="deviceStore.agentName" :show-agent="false" @view="viewDevice" @revoke="revocation.open" /><AppEmptyState v-else icon="mdi-cellphone-off" title="Aucun appareil" description="L’appareil apparaîtra ici quand l’utilisateur activera l’application mobile." /></v-card>
       <TotpConfirmDialog v-model="roleDialog" :warning="roleWarning" title="Changer le rôle" :message="`Le rôle de ${nameOr(user, 'cet utilisateur')} passera à « ${selectedRole ? roleLabels[selectedRole] : ''} ». `" confirm-text="Modifier le rôle" :loading="roleSaving" :error-message="roleError" @confirm="saveRole" /><DeviceReplacementDialog :user="replacementTarget ? user ?? null : null" :loading="deviceStore.isReplacing" :error-message="replacementError" @submit="replaceDevice" @cancel="replacementTarget = false" /><DeviceRevokeDialog :device="revocation.target.value" :agent-name="revocation.targetAgentName.value" :loading="revocation.isRevoking.value" :error-message="revocation.errorMessage.value" @submit="revocation.submit" @cancel="revocation.close" /></div></template>
