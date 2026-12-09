@@ -1,5 +1,5 @@
 import 'vue-router'
-import type { TenantModule } from '@/types/payroll'
+import type { TenantModule } from '@/types/tenant-module'
 import type { UserRole } from '@/types/roles'
 
 declare module 'vue-router' {

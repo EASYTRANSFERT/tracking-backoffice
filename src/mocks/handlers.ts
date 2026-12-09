@@ -25,6 +25,7 @@ import { permissionHandlers } from '@/mocks/permission-handlers'
 import { periodTotalsHandlers } from '@/mocks/period-totals-handlers'
 import { createZoneMock, mockMissionZoneIds } from '@/mocks/zone-handlers'
 import { trackingHandlers } from '@/mocks/tracking-handlers'
+import { createTenantModuleMock } from '@/mocks/tenant-module-mock'
 import { findActiveMockBank, MOCK_PAYROLL_TENANT_ID, payrollHandlers } from '@/mocks/payroll-handlers'
 import { mockPeriods } from '@/mocks/period-handlers'
 import type { AssignTeamLeadRequest, CreateTeamRequest, TeamMembersRequest, TeamResponse, UpdateTeamRequest } from '@/types/team'
@@ -55,8 +56,8 @@ const tenants: TenantResponse[] = mockCompanies.map((company) => {
     suspendedAt: company.status === 'suspended' ? company.createdAt : null,
     suspensionReason: company.suspensionReason ?? null,
     settings: { radiusM: 100, lateToleranceMin: 15, maxAccuracyM: 50, missingExitAfterMin: 60, checksPerSession: 3, activationSmsRequired: true, retention: { selfieDays: 30, dataYears: 5, anonymizeAfterYears: 5, exportDays: 7 } },
-    // L'entreprise de l'administrateur de démonstration a le module Paie ; les autres non.
-    modules: company.id === MOCK_PAYROLL_TENANT_ID ? ['PAYROLL'] : [],
+    // L'entreprise de l'administrateur de démonstration a les modules Paie et Zones et suivi en direct ; les autres non.
+    modules: company.id === MOCK_PAYROLL_TENANT_ID ? ['PAYROLL', 'TRACKING'] : [],
     createdAt: company.createdAt, updatedAt: company.createdAt,
   }
 })
@@ -239,7 +240,8 @@ const generatedMatricule = () => `GEN-${String(Date.now()).slice(-6)}`
 const isActiveSupervisor = (userId?: string) => users.some((user) => user.id === userId && user.status === 'ACTIVE' && user.roles.includes('SUPERVISOR'))
 
 // Zones et périmètre du superviseur général (missions, sites et journal filtrés par l'« API »).
-const zoneMock = createZoneMock({ users: () => users, missions: () => missions, sites: () => sites, teams: () => teams })
+const tenantModules = createTenantModuleMock(() => tenants)
+const zoneMock = createZoneMock({ users: () => users, missions: () => missions, sites: () => sites, teams: () => teams, trackingEnabled: () => tenantModules.isEnabled('TRACKING') })
 
 function problem(status: number, code: string, detail: string): HttpResponse<DefaultBodyType> {
   const body: ApiProblemDetails = { title: code, status, detail, code }
@@ -279,6 +281,8 @@ export const handlers = [
   ...adjustmentHandlers(api, problem, () => sessions),
   ...checkScheduleHandlers(api, problem),
   ...demoRequestHandlers(api, problem, page),
+  // Module « Zones et suivi en direct » coupé : 403 TENANT_MODULE_DISABLED avant les gestionnaires des zones et du suivi.
+  ...tenantModules.trackingGuards(api),
   ...zoneMock.handlers(api, problem, page),
   ...trackingHandlers(api, problem, { users: () => users, findZone: zoneMock.findZone }),
   ...permissionHandlers(api, problem, page, () => users),
@@ -395,6 +399,11 @@ export const handlers = [
     const { roles } = (await request.json()) as { roles?: UserResponse['roles'] }
     if (!roles?.length || roles.some((role) => !['SUPERVISOR', 'GENERAL_SUPERVISOR', 'TEAM_LEAD', 'AGENT'].includes(role))) return problem(403, 'ROLE_NOT_ASSIGNABLE', 'Ce rôle n’est pas attribuable.')
     if (user.roles.includes('ADMIN')) return problem(409, 'LAST_ADMIN_REQUIRED', 'L’entreprise doit garder un administrateur.')
+    // Le superviseur général n'existe que par les zones : sans le module, le rôle ne s'attribue pas (un compte qui l'a le garde).
+    if (roles.includes('GENERAL_SUPERVISOR') && !user.roles.includes('GENERAL_SUPERVISOR')) {
+      const refusal = tenantModules.refusal('TRACKING')
+      if (refusal) return refusal
+    }
     // Devenir superviseur général impose une nouvelle activation mobile.
     const becomesGeneralSupervisor = roles.includes('GENERAL_SUPERVISOR') && !user.roles.includes('GENERAL_SUPERVISOR') && user.status === 'ACTIVE'
     Object.assign(user, { roles, updatedAt: now() }, becomesGeneralSupervisor ? { status: 'PENDING_ACTIVATION' } : {})
@@ -833,6 +842,10 @@ export const handlers = [
     const form = isMultipart ? await request.formData() : undefined
     const payload = form ? (Object.fromEntries([...form.entries()].filter(([key]) => key !== 'photo')) as unknown as CreateUserRequest) : (await request.json()) as CreateUserRequest
     const roles = [payload.role].flat()
+    if (roles.includes('GENERAL_SUPERVISOR')) {
+      const refusal = tenantModules.refusal('TRACKING')
+      if (refusal) return refusal
+    }
     // Superviseur général : compte mobile, jamais de mot de passe.
     if (roles.includes('GENERAL_SUPERVISOR') && payload.password) {
       return HttpResponse.json({ title: 'VALIDATION_FAILED', status: 400, code: 'VALIDATION_FAILED', detail: 'Un superviseur général n’a pas de mot de passe : il active l’application mobile.', field: 'password', extensions: { field: 'password' } }, { status: 400, headers: { 'Content-Type': 'application/problem+json' } })

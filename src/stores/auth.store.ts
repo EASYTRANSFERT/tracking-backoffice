@@ -19,6 +19,7 @@ import { usePeriodStore } from '@/stores/period.store'
 import { usePermissionStore } from '@/stores/permission.store'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useSupervisorStore } from '@/stores/supervisor.store'
+import { useTenantModulesStore } from '@/stores/tenant-modules.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import { useZoneStore } from '@/stores/zone.store'
 
@@ -389,6 +390,7 @@ export const useAuthStore = defineStore('auth', () => {
     usePermissionStore().resetData()
     usePayrollStore().resetData()
     useBankStore().resetData()
+    useTenantModulesStore().reset()
   }
 
   function resetAuthentication() {

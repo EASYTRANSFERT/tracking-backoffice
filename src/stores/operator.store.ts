@@ -10,8 +10,8 @@ import type { OfferResponse, TenantResponse } from '@/types/platform'
 import type { Company, CompanyInput, Offer, OfferInput, SupportIntervention } from '@/types/operator'
 import type { EnterpriseUserInput } from '@/types/administrator'
 import type { UserResponse } from '@/types/user'
-import type { TenantModule } from '@/types/payroll'
-import { toggledModules } from '@/utils/payroll'
+import type { TenantModule } from '@/types/tenant-module'
+import { toggledModules } from '@/utils/tenant-modules'
 
 const mockMode = import.meta.env.VITE_ENABLE_MOCKS === 'true'
 

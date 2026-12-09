@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw'
 
+import { MOCK_MODULES_TENANT_ID, tenantModuleDisabledResponse } from '@/mocks/tenant-module-mock'
+import { isTenantModule } from '@/utils/tenant-modules'
 import type { BankDetailsImportReport, BankDetailsRejectedRow, BankResponse, CreateBankRequest, TeamPayRateResponse, UpdateBankRequest } from '@/types/payroll'
 import type { PeriodResponse } from '@/types/period'
 import type { TenantResponse } from '@/types/platform'
@@ -9,7 +11,7 @@ import type { UserResponse } from '@/types/user'
 type Problem = (status: number, code: string, detail: string) => Response
 
 /** Entreprise de l'administrateur de démonstration : c'est elle qui a le module Paie (src/stores/auth.store.ts). */
-export const MOCK_PAYROLL_TENANT_ID = 'company-solibra'
+export const MOCK_PAYROLL_TENANT_ID = MOCK_MODULES_TENANT_ID
 
 const now = () => new Date().toISOString()
 const created = '2026-11-02T08:00:00.000Z'
@@ -46,7 +48,7 @@ interface PayrollMockContext {
 export function payrollHandlers(api: (path: string) => string, problem: Problem, context: PayrollMockContext) {
   const moduleDisabled = () => {
     const tenant = context.tenants().find((item) => item.id === MOCK_PAYROLL_TENANT_ID)
-    return tenant?.modules?.includes('PAYROLL') ? null : problem(403, 'TENANT_MODULE_DISABLED', 'Le module Paie n’est pas activé pour votre entreprise.')
+    return tenant?.modules?.includes('PAYROLL') ? null : tenantModuleDisabledResponse('PAYROLL')
   }
   const nameClash = (name: string, code: string, exceptId?: string) => {
     const keys = new Set([matchKey(name), matchKey(code)])
@@ -60,7 +62,8 @@ export function payrollHandlers(api: (path: string) => string, problem: Problem,
       const tenant = context.tenants().find((item) => item.id === String(params.id))
       if (!tenant) return problem(404, 'NOT_FOUND', 'L’entreprise demandée n’existe pas.')
       const { modules } = (await request.json()) as { modules: string[] }
-      if (!Array.isArray(modules) || modules.some((module) => module !== 'PAYROLL')) return problem(400, 'VALIDATION_FAILED', 'Module inconnu.')
+      // La liste remplace l'existante : un module absent est coupé (le back-office envoie toujours la liste complète).
+      if (!Array.isArray(modules) || modules.some((module) => !isTenantModule(module))) return problem(400, 'VALIDATION_FAILED', 'Module inconnu.')
       Object.assign(tenant, { modules: [...new Set(modules)].sort(), updatedAt: now() })
       return HttpResponse.json(tenant)
     }),

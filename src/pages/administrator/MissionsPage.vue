@@ -9,6 +9,7 @@ import MissionTable from '@/Components/missions/MissionTable.vue'
 import { useAdministratorStore } from '@/stores/administrator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 import { useZoneStore } from '@/stores/zone.store'
+import { useTenantModules } from '@/composables/useTenantModules'
 import type { Mission } from '@/types/administrator'
 
 const router = useRouter()
@@ -16,6 +17,8 @@ const store = useAdministratorStore()
 const feedback = useUiFeedbackStore()
 const { missions, isMissionsLoading } = storeToRefs(store)
 const zoneStore = useZoneStore()
+// Colonne « Zone » : seulement avec le module « Zones et suivi en direct ».
+const { trackingEnabled } = useTenantModules()
 const zoneName = (mission: Mission) => zoneStore.findZone(mission.zoneId)?.name ?? '—'
 onMounted(() => { zoneStore.loadZones().catch(() => feedback.warning('Les zones n’ont pas pu être chargées.')) })
 const view = (mission: Mission) => router.push({ name: 'admin-mission-details', params: { missionId: mission.id } })
@@ -38,6 +41,6 @@ async function close(mission: Mission) {
 <template>
   <div class="mx-auto w-full max-w-[1440px]">
     <PageHeader><template #title>Missions</template><template #description>Planifiez les interventions et suivez leur cycle de vie.</template><template #actions><v-btn color="primary" prepend-icon="mdi-plus" :to="{ name: 'admin-mission-create' }">Nouvelle mission</v-btn></template></PageHeader>
-    <MissionTable :missions="missions" :loading="isMissionsLoading" :zone-name="zoneName" @view="view" @edit="edit" @open="open" @close="close" />
+    <MissionTable :missions="missions" :loading="isMissionsLoading" :zone-name="trackingEnabled ? zoneName : undefined" @view="view" @edit="edit" @open="open" @close="close" />
   </div>
 </template>

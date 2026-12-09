@@ -7,6 +7,7 @@ import AppSummaryList from '@/Components/common/AppSummaryList.vue'
 import SitePerimeterFields from '@/Components/sites/SitePerimeterFields.vue'
 import SitePerimeterMap from '@/Components/sites/SitePerimeterMap.vue'
 import { isFormValid, useStepper, type StepItem } from '@/composables/useStepper'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { hasEnoughPoints, SITE_KIND_LABELS, SITE_POINT_LIMITS, toleranceLabel } from '@/utils/site-geometry'
 import type { EnterpriseUser, Mission, Site, SiteInput, SitePoint, Team } from '@/types/administrator'
 import { NO_ZONE, siteZoneOptions } from '@/utils/site-zone'
@@ -51,6 +52,8 @@ const data = reactive<SiteInput>({
   zoneId: props.site?.zoneId ?? NO_ZONE,
 })
 // « Aucune zone » seulement tant que le site n'en a pas : l'API ne permet pas encore de la retirer.
+// Champ « Zone » : seulement avec le module « Zones et suivi en direct ». Masqué, la zone actuelle est gardée telle quelle.
+const { trackingEnabled } = useTenantModules()
 const zoneItems = computed(() => siteZoneOptions(props.zones ?? [], props.site?.zoneId, props.knownZones))
 const kind = computed<SiteKind>(() => data.kind ?? 'AREA')
 const kindItems = (['AREA', 'SECTION'] as const).map((value) => ({ value, title: value === 'AREA' ? 'Classique (zone)' : 'Tronçon', icon: value === 'AREA' ? 'mdi-vector-triangle' : 'mdi-vector-polyline' }))
@@ -100,7 +103,7 @@ const summary = computed(() => {
     { label: 'Mission', value: mission ? missionTitle(mission) : 'Aucune mission' },
     { label: 'Superviseur du site', value: nameOr(manager, '—') },
     { label: 'Équipe', value: team?.name ?? 'Aucune équipe' },
-    { label: 'Zone', value: zoneItems.value.find((item) => item.value === data.zoneId && item.value !== NO_ZONE)?.title ?? 'Aucune zone' },
+    ...(trackingEnabled.value ? [{ label: 'Zone', value: zoneItems.value.find((item) => item.value === data.zoneId && item.value !== NO_ZONE)?.title ?? 'Aucune zone' }] : []),
     { label: toleranceLabel(kind.value).replace(' (m)', ''), value: data.radiusM ? `${data.radiusM} m` : 'Rayon par défaut de l’entreprise' },
   ]
 })
@@ -155,7 +158,7 @@ async function submit() {
           <v-select v-model="data.teamId" label="Équipe" :items="teams" item-title="name" item-value="id" placeholder="Aucune équipe pour l’instant" persistent-placeholder :clearable="!site?.teamId" :hint="site?.teamId ? 'L’équipe peut être remplacée, pas retirée. Les créneaux déjà planifiés restent à leurs agents.' : ''" persistent-hint>
             <template #no-data><AppMissingOption text="Aucune équipe pour l’instant." label="Créer une équipe" :to="{ name: 'admin-team-create' }" /></template>
           </v-select>
-          <v-select v-model="data.zoneId" label="Zone" :items="zoneItems" item-title="title" item-value="value" :loading="zonesLoading" :hint="site?.zoneId ? 'La zone peut être remplacée, pas retirée.' : 'Facultative : la commune où se trouve le site.'" persistent-hint>
+          <v-select v-if="trackingEnabled" v-model="data.zoneId" label="Zone" :items="zoneItems" item-title="title" item-value="value" :loading="zonesLoading" :hint="site?.zoneId ? 'La zone peut être remplacée, pas retirée.' : 'Facultative : la commune où se trouve le site.'" persistent-hint>
             <template #no-data><v-list-item title="Aucune zone active." /></template>
           </v-select>
         </v-card-text>

@@ -1,4 +1,4 @@
-import type { TenantModule } from '@/types/payroll'
+import type { TenantModule } from '@/types/tenant-module'
 import type { ApiUserRole } from '@/types/user'
 
 /** Profils admis dans le back-office. Les chefs d'équipe et les agents n'utilisent que l'application mobile. */

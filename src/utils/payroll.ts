@@ -1,26 +1,21 @@
 import { apiErrorCode, getApiErrorMessage } from '@/utils/api-error'
 import { readRejectedPayload } from '@/utils/import-rejection'
-import type { BankDetailsImportReport, BankKind, BankResponse, TeamPayRateResponse, TenantModule } from '@/types/payroll'
+import { isModuleDisabledError, moduleDisabledMessage, PAYROLL_MODULE, readDisabledModule } from '@/utils/tenant-modules'
+import type { BankDetailsImportReport, BankKind, BankResponse, TeamPayRateResponse } from '@/types/payroll'
 
-export const PAYROLL_MODULE: TenantModule = 'PAYROLL'
-export const MODULE_DISABLED_CODE = 'TENANT_MODULE_DISABLED'
-export const MODULE_DISABLED_MESSAGE = 'Module Paie non activé, contactez KAYBIC.'
+// Modules optionnels : logique commune dans utils/tenant-modules, réexportée pour les imports existants.
+export { hasModule, isModuleDisabledError, MODULE_DISABLED_CODE, PAYROLL_MODULE, toggledModules } from '@/utils/tenant-modules'
+export const MODULE_DISABLED_MESSAGE = moduleDisabledMessage(PAYROLL_MODULE)
 /** Longueur maximale d'un numéro de compte (RIB ou numéro mobile money). */
 export const ACCOUNT_NUMBER_MAX_LENGTH = 64
 
-/** Le module figure-t-il dans la liste `modules` de l'entreprise ? */
-export const hasModule = (modules: readonly string[] | null | undefined, module: TenantModule) => Boolean(modules?.includes(module))
+/** 403 TENANT_MODULE_DISABLED pour la Paie ; une réponse sans module, venant d'une route /payroll, compte pour la Paie. */
+export const isPayrollDisabledError = (error: unknown) => isModuleDisabledError(error, PAYROLL_MODULE, PAYROLL_MODULE)
 
-/** 403 TENANT_MODULE_DISABLED : l'opérateur a coupé le module, ou ne l'a jamais activé. */
-export const isModuleDisabledError = (error: unknown) => apiErrorCode(error) === MODULE_DISABLED_CODE
-
-/** Message d'échec d'une action du module Paie ; module coupé : le message « Module Paie non activé ». */
-export const payrollErrorMessage = (error: unknown, action: string) => isModuleDisabledError(error) ? MODULE_DISABLED_MESSAGE : getApiErrorMessage(error, action)
-
-/** Corps de PUT /platform/tenants/{id}/modules après bascule d'un module : la liste complète, sans doublon. */
-export function toggledModules(current: readonly TenantModule[] | undefined, module: TenantModule, enabled: boolean): TenantModule[] {
-  const others = (current ?? []).filter((item) => item !== module)
-  return enabled ? [...others, module] : others
+/** Message d'échec d'une action du module Paie ; module coupé : « Module … non activé », pour le module indiqué par l'API. */
+export function payrollErrorMessage(error: unknown, action: string) {
+  const disabled = readDisabledModule(error)
+  return disabled === null ? getApiErrorMessage(error, action) : moduleDisabledMessage(disabled ?? PAYROLL_MODULE)
 }
 
 // --- Import des coordonnées bancaires -------------------------------------------------------

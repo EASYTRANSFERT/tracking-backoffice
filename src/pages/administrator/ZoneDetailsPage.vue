@@ -7,6 +7,7 @@ import ZoneFormDialog from '@/Components/zones/ZoneFormDialog.vue'
 import ZoneMap from '@/Components/zones/ZoneMap.vue'
 import ZoneSitesCard from '@/Components/zones/ZoneSitesCard.vue'
 import TrackedPeoplePanel from '@/Components/zones/TrackedPeoplePanel.vue'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { useZoneTracking } from '@/composables/useZoneTracking'
 import { zoneService } from '@/Services/zone.service'
 import { useAdministratorStore } from '@/stores/administrator.store'
@@ -111,7 +112,10 @@ function changeTrackDate(value: string) {
   trackDate.value = clampTrackDate(value, dateBounds.value)
 }
 // Les rappels n'ont lieu que tant que la carte est affichée.
-const trackingEnabled = computed(() => !readonly.value && Boolean(zone.value) && tab.value === 'map')
+// Couches de suivi en direct : seulement avec le module « Zones et suivi en direct ».
+const tenantModules = useTenantModules()
+const showTracking = computed(() => !readonly.value && tenantModules.trackingEnabled.value)
+const trackingEnabled = computed(() => showTracking.value && Boolean(zone.value) && tab.value === 'map')
 const tracking = useZoneTracking({ zoneId: computed(() => zone.value?.id), date: trackDate, enabled: trackingEnabled, timeZone })
 const { live, tracks, serverTime, isToday } = tracking
 const hiddenTrackIds = ref<string[]>([])
@@ -221,10 +225,10 @@ async function save(input: ZoneInput) {
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-dashed border-[#d80f16]" />Limites de la commune</span>
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#2e7d4f]" />Site actif</span>
                 <span class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#848484]" />Site archivé</span>
-                <span v-if="!readonly" class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#1e62d0]" />Trace (couleur de la personne)</span>
+                <span v-if="showTracking" class="flex items-center gap-2"><span class="inline-block w-6 border-t-[3px] border-[#1e62d0]" />Trace (couleur de la personne)</span>
                 <span class="ml-auto">{{ mapSites.length }} site{{ mapSites.length > 1 ? 's' : '' }}</span>
               </div>
-              <div v-if="!readonly" class="flex flex-wrap items-center gap-3">
+              <div v-if="showTracking" class="flex flex-wrap items-center gap-3">
                 <v-text-field
                   :model-value="trackDate"
                   type="date"
@@ -241,8 +245,8 @@ async function save(input: ZoneInput) {
                 <v-switch v-model="showAccuracy" :disabled="!isToday" color="primary" density="compact" hide-details label="Précision" />
                 <v-switch v-model="showArrows" color="primary" density="compact" hide-details label="Sens de déplacement" />
               </div>
-              <v-alert v-if="!readonly && (tracking.liveError.value || tracking.tracksError.value)" type="error" variant="tonal" density="compact" :text="tracking.liveError.value ?? tracking.tracksError.value ?? undefined" />
-              <div :class="readonly ? '' : 'grid gap-4 lg:grid-cols-[1fr_300px]'">
+              <v-alert v-if="showTracking && (tracking.liveError.value || tracking.tracksError.value)" type="error" variant="tonal" density="compact" :text="tracking.liveError.value ?? tracking.tracksError.value ?? undefined" />
+              <div :class="showTracking ? 'grid gap-4 lg:grid-cols-[1fr_300px]' : ''">
                 <ZoneMap
                   ref="zoneMap"
                   :boundary="zone.commune?.boundary"
@@ -252,7 +256,7 @@ async function save(input: ZoneInput) {
                   :view-label="readonly ? 'Voir le planning' : 'Voir la fiche du site'"
                   :label="`Carte de la zone ${zone.name}`"
                   empty-text="Zone non cartographiée, sans site à afficher."
-                  :tracking="!readonly"
+                  :tracking="showTracking"
                   :live="live"
                   :tracks="tracks"
                   :server-time="serverTime"
@@ -267,7 +271,7 @@ async function save(input: ZoneInput) {
                   @view="viewSite"
                 />
                 <TrackedPeoplePanel
-                  v-if="!readonly"
+                  v-if="showTracking"
                   v-model:hidden-track-ids="hiddenTrackIds"
                   v-model:role-filter="roleFilter"
                   class="lg:h-[520px]"
@@ -280,7 +284,7 @@ async function save(input: ZoneInput) {
                   @focus="focusPerson"
                 />
               </div>
-              <p v-if="!readonly" class="text-xs text-[#747985]">Positions relevées uniquement pendant le planning, conservées 30 jours.</p>
+              <p v-if="showTracking" class="text-xs text-[#747985]">Positions relevées uniquement pendant le planning, conservées 30 jours.</p>
             </div>
           </v-window-item>
           <v-window-item value="list">

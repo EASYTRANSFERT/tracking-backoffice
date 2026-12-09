@@ -1,4 +1,4 @@
-import type { TenantModule } from '@/types/payroll'
+import type { TenantModule } from '@/types/tenant-module'
 
 export interface CursorPage<T> {
   items: T[]
@@ -50,7 +50,7 @@ export interface TenantResponse {
   logoUrl?: string | null
   logoUrlExpiresIn?: number | null
   logoUpdatedAt?: string | null
-  /** Modules optionnels activés par l'opérateur (`PAYROLL` : paie). Le back-office n'affiche un module que s'il figure ici. */
+  /** Modules optionnels activés par l'opérateur (`PAYROLL` : paie, `TRACKING` : zones et suivi en direct). Le back-office n'affiche un module que s'il figure ici. */
   modules?: TenantModule[]
   createdAt: string
   updatedAt: string

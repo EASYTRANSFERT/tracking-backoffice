@@ -1,7 +1,7 @@
 import dashboardIcon from '@/assets/Group 17.svg'
 import buildingIcon from '@/assets/building (1).png'
 import offerIcon from '@/assets/coin.png'
-import type { TenantModule } from '@/types/payroll'
+import type { TenantModule } from '@/types/tenant-module'
 import type { NavigationItem, UserRole } from '@/types/roles'
 
 export const dashboardNavigation: NavigationItem[] = [
@@ -83,6 +83,8 @@ export const dashboardNavigation: NavigationItem[] = [
     routeName: 'admin-zones',
     icon: 'mdi-map-legend',
     allowedRoles: ['administrator'],
+    // Zones et suivi en direct (carte de zone) : module optionnel TRACKING.
+    requiredModule: 'TRACKING',
   },
   {
     title: 'Contrôles',

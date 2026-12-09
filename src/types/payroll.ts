@@ -1,10 +1,5 @@
-/** Modules optionnels d'une entreprise, activés par l'opérateur KAYBIC (PUT /platform/tenants/{id}/modules). */
-export type TenantModule = 'PAYROLL'
-
-export interface SetTenantModulesRequest {
-  /** Jeu complet des modules activés ; vide pour tous les couper. */
-  modules: TenantModule[]
-}
+// Modules optionnels : définis à part (Paie et Zones et suivi en direct), réexportés ici pour les imports existants.
+export type { SetTenantModulesRequest, TenantModule } from '@/types/tenant-module'
 
 /** Nature d'un établissement de paiement. */
 export type BankKind = 'BANK' | 'MOBILE_MONEY'

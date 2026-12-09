@@ -4,6 +4,8 @@ import { defineStore } from 'pinia'
 import { userService } from '@/Services/user.service'
 import { zoneService } from '@/Services/zone.service'
 import { mapUser } from '@/stores/mappers'
+import { useTenantModulesStore } from '@/stores/tenant-modules.store'
+import { TRACKING_MODULE } from '@/utils/tenant-modules'
 import { listAllPages } from '@/utils/pagination'
 import { byName } from '@/utils/people'
 import type { EnterpriseUser } from '@/types/administrator'
@@ -27,6 +29,11 @@ const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].so
  * (l'API borne GET /zones à son périmètre).
  */
 export const useZoneStore = defineStore('zone', () => {
+  // Module « Zones et suivi en direct » coupé (entreprise chargée ou 403 déjà reçu) : aucune liste n'est demandée,
+  // les pages n'ont rien à afficher et l'API répondrait 403 TENANT_MODULE_DISABLED.
+  const modules = useTenantModulesStore()
+  const trackingOff = () => modules.isDisabled(TRACKING_MODULE)
+
   const zones = ref<ZoneResponse[]>([])
   const isLoading = ref(false)
   const isSaving = ref(false)
@@ -50,6 +57,7 @@ export const useZoneStore = defineStore('zone', () => {
   const findZone = (id?: string | null) => (id ? zones.value.find((zone) => zone.id === id) : undefined)
 
   async function loadZones(force = false) {
+    if (trackingOff()) { zones.value = []; return }
     if (hasLoaded.value && !force) return
     isLoading.value = true
     try {
@@ -62,6 +70,7 @@ export const useZoneStore = defineStore('zone', () => {
   }
 
   async function loadZoneOptions() {
+    if (trackingOff()) { zoneOptions.value = []; return zoneOptions.value }
     isZoneOptionsLoading.value = true
     try {
       const loaded = await listAllPages((query) => zoneService.list({ ...query, status: 'ACTIVE' }))
@@ -73,6 +82,7 @@ export const useZoneStore = defineStore('zone', () => {
   }
 
   async function loadGeneralSupervisors(force = false) {
+    if (trackingOff()) { generalSupervisors.value = []; return }
     if (hasLoadedSupervisors.value && !force) return
     isSupervisorsLoading.value = true
     try {

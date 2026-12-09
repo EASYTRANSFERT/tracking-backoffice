@@ -6,6 +6,7 @@ import AppStepperLayout from '@/Components/common/AppStepperLayout.vue'
 import AppSummaryList from '@/Components/common/AppSummaryList.vue'
 import MissionSitesStep from '@/Components/missions/MissionSitesStep.vue'
 import { isFormValid, useStepper, type StepItem } from '@/composables/useStepper'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { formatLongDateTime } from '@/utils/date-format'
 import { fullName, nameOr } from '@/utils/people'
 import type { EnterpriseUser, Mission, MissionInput, Site } from '@/types/administrator'
@@ -44,6 +45,8 @@ const data = reactive<MissionInput>({
   zoneId: props.mission?.zoneId ?? null,
 })
 // Zones actives uniquement ; la zone actuelle d'une mission, si elle a été archivée depuis, reste affichée sans pouvoir être choisie à nouveau.
+// Champ « Zone » : seulement avec le module « Zones et suivi en direct ». Masqué, la zone actuelle est gardée telle quelle.
+const { trackingEnabled } = useTenantModules()
 const zoneItems = computed(() => (props.zones ?? [])
   .filter((zone) => zone.status === 'ACTIVE' || zone.id === props.mission?.zoneId)
   .map((zone) => ({ title: zone.status === 'ACTIVE' ? zone.name : `${zone.name} (archivée)`, value: zone.id, props: { disabled: zone.status !== 'ACTIVE' } })))
@@ -69,7 +72,7 @@ const summary = computed(() => [
   { label: 'Intitulé', value: data.title, wide: true },
   { label: 'Début prévisionnel', value: formatLongDateTime(data.startAt) },
   { label: 'Fin prévisionnelle', value: formatLongDateTime(data.endAt) },
-  { label: 'Zone', value: props.zones?.find((zone) => zone.id === data.zoneId)?.name ?? 'Aucune zone' },
+  ...(trackingEnabled.value ? [{ label: 'Zone', value: props.zones?.find((zone) => zone.id === data.zoneId)?.name ?? 'Aucune zone' }] : []),
   { label: 'Superviseur', value: nameOr(props.supervisors.find((user) => user.id === data.supervisorUserId), 'Non renseigné') },
   { label: 'Sites', value: props.sites.map((site) => site.name).join('\n') || 'Aucun site pour l’instant' },
   { label: 'Description', value: data.notes || 'Aucune description.', wide: true },
@@ -94,6 +97,7 @@ async function submit() {
         <v-text-field v-model="data.startAt" label="Début prévisionnel" type="datetime-local" :rules="[validPeriod]" />
         <v-text-field v-model="data.endAt" label="Fin prévisionnelle" type="datetime-local" :rules="[validPeriod]" />
         <v-select
+          v-if="trackingEnabled"
           v-model="data.zoneId"
           label="Zone"
           :items="zoneItems"

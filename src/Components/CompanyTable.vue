@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import AppStatusChip from '@/Components/AppStatusChip.vue'
 import AppDataTable, { type AppDataTableColumn } from '@/Components/common/AppDataTable.vue'
 import CompanyStatusIcon from '@/Components/companies/CompanyStatusIcon.vue'
+import { normalizeModules, TENANT_MODULE_BADGES, TENANT_MODULE_LABELS } from '@/utils/tenant-modules'
 import type { Company, CompanyStatus, Offer } from '@/types/operator'
 
 const props = withDefaults(
@@ -52,6 +53,7 @@ const columns: AppDataTableColumn[] = [
   { key: 'company', title: 'Entreprise', class: '!h-12 !font-semibold text-[#747985]' },
   { key: 'country', title: 'Pays', class: '!h-12 !font-semibold text-[#747985]', cellClass: cell },
   { key: 'offer', title: 'Offre', class: '!h-12 !font-semibold text-[#747985]', cellClass: `${cell} font-medium` },
+  { key: 'modules', title: 'Modules', class: '!h-12 !font-semibold text-[#747985]' },
   { key: 'status', title: 'Statut', class: '!h-12 !font-semibold text-[#747985]' },
   { key: 'actions', title: 'Actions', class: '!h-12 w-16', srOnly: true },
 ]
@@ -71,7 +73,7 @@ function getOfferName(offerId: string) {
     :subtitle="description"
     label="entreprises"
     header-class="lg:flex-row lg:items-center"
-    table-class="min-w-[760px]"
+    table-class="min-w-[860px]"
     clickable
     empty-icon="mdi-domain-off"
     empty-title="Aucune entreprise trouvée"
@@ -96,6 +98,20 @@ function getOfferName(offerId: string) {
       </div>
     </template>
     <template #cell-offer="{ item: company }">{{ getOfferName(company.offerId) }}</template>
+    <template #cell-modules="{ item: company }">
+      <!-- Un badge par module optionnel actif (PUT /platform/tenants/{id}/modules). -->
+      <div class="flex min-h-16 flex-wrap items-center gap-1">
+        <v-chip
+          v-for="module in normalizeModules(company.modules)"
+          :key="module"
+          size="small"
+          color="primary"
+          variant="tonal"
+          :title="`Module ${TENANT_MODULE_LABELS[module]}`"
+        >{{ TENANT_MODULE_BADGES[module] }}</v-chip>
+        <span v-if="!normalizeModules(company.modules).length" class="text-sm text-[#a0a4ad]">—</span>
+      </div>
+    </template>
     <template #cell-status="{ item: company }"><div class="flex min-h-16 items-center"><AppStatusChip :status="company.status" /></div></template>
     <template #cell-actions="{ item: company }">
       <div @click.stop>

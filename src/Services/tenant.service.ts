@@ -11,7 +11,7 @@ import type {
   TenantSettings,
   UpdateTenantRequest,
 } from '@/types/platform'
-import type { SetTenantModulesRequest } from '@/types/payroll'
+import type { SetTenantModulesRequest } from '@/types/tenant-module'
 import type { CreateTenantUserRequest, UserResponse } from '@/types/user'
 
 export const tenantService = {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useTenantModules } from '@/composables/useTenantModules'
 import { ACCOUNT_NUMBER_MAX_LENGTH, groupBankOptions } from '@/utils/payroll'
+import { withoutTrackingRoles } from '@/utils/user-role'
 import type { EnterpriseUser, EnterpriseUserInput, EnterpriseUserRole, Team } from '@/types/administrator'
 import type { BankResponse } from '@/types/payroll'
 
@@ -50,10 +52,12 @@ const bankItems = computed(() => {
 })
 const accountNumberRule = (value: string) => (value ?? '').trim().length <= ACCOUNT_NUMBER_MAX_LENGTH || `${ACCOUNT_NUMBER_MAX_LENGTH} caractères au plus`
 // Un administrateur ne crée pas d'autre administrateur : le choix n'existe pas, sauf pour afficher le rôle d'un compte administrateur existant (liste désactivée).
-const roleOptions = computed(() => [
+// Superviseur général : proposé seulement avec le module « Zones et suivi en direct ».
+const { trackingEnabled } = useTenantModules()
+const roleOptions = computed(() => withoutTrackingRoles([
   ...(props.user?.role === 'administrator' ? [{ title: 'Administrateur', value: 'administrator' }] : []),
   { title: 'Superviseur', value: 'supervisor' }, { title: 'Superviseur général', value: 'generalSupervisor' }, { title: 'Chef d’équipe', value: 'teamLeader' }, { title: 'Agent', value: 'agent' },
-])
+], trackingEnabled.value, props.user?.role))
 const roleCanHaveTeam = computed(() => ['teamLeader', 'agent'].includes(data.role))
 // Seuls les superviseurs (de zone) et administrateurs se connectent au back-office : e-mail (et mot de passe à la création) suivent le rôle choisi.
 // Le superviseur général utilise l'application mobile, comme le chef d'équipe : nom et téléphone seulement, jamais de mot de passe.
