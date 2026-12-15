@@ -1,0 +1,4 @@
+# Hébergement Apache (Plesk) : toute URL qui n'est pas un fichier existant
+# renvoie index.html, pour que Vue Router gère les liens directs et le
+# rechargement d'une page (/login, /admin/companies…).
+FallbackResource /index.html
