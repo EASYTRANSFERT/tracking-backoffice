@@ -19,6 +19,7 @@ import type { CheckResponse, TriggerCheckRequest } from '@/types/check'
 import { adjustmentHandlers } from '@/mocks/adjustment-handlers'
 import { checkScheduleHandlers } from '@/mocks/check-schedule-handlers'
 import { demoRequestHandlers } from '@/mocks/demo-request-handlers'
+import { employeeImportHandlers } from '@/mocks/employee-import-handlers'
 import { missionOverviewHandlers } from '@/mocks/mission-overview-handlers'
 import { periodHandlers } from '@/mocks/period-handlers'
 import { permissionHandlers } from '@/mocks/permission-handlers'
@@ -287,6 +288,7 @@ export const handlers = [
   ...trackingHandlers(api, problem, { users: () => users, findZone: zoneMock.findZone }),
   ...permissionHandlers(api, problem, page, () => users),
   ...payrollHandlers(api, problem, { tenants: () => tenants, users: () => users, teams: () => teams, periods: () => mockPeriods }),
+  ...employeeImportHandlers(api, problem, { tenants: () => tenants, users: () => users, teams: () => teams, sites: () => sites }),
   http.get(api('/sites'), ({ request }) => {
     const params = new URL(request.url).searchParams
     const inScope = zoneMock.siteScope(request)

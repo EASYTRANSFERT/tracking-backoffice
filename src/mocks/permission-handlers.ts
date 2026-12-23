@@ -9,7 +9,7 @@ type Page = <T>(request: Request, items: T[]) => { items: T[]; nextCursor: strin
 
 /** Catalogue servi par l'API (trc-server, PERMISSION_CATALOG), dans l'ordre des colonnes. */
 const catalog: PermissionDefinitionResponse[] = [
-  { key: 'USERS_CREATE', group: 'Employés', action: 'Créer', routes: ['POST /users'] },
+  { key: 'USERS_CREATE', group: 'Employés', action: 'Créer', routes: ['POST /users', 'POST /users/import'] },
   { key: 'USERS_UPDATE', group: 'Employés', action: 'Modifier', routes: ['PATCH /users/:id', 'PUT /users/:id/profile-photo'] },
   { key: 'TEAMS_CREATE', group: 'Équipes', action: 'Créer', routes: ['POST /teams'] },
   { key: 'TEAMS_UPDATE', group: 'Équipes', action: 'Modifier', routes: ['PATCH /teams/:id', 'POST /teams/:id/members', 'POST /teams/:id/members/remove'] },
@@ -29,6 +29,9 @@ const delegableRoles: DelegableRole[] = ['SUPERVISOR', 'GENERAL_SUPERVISOR']
 
 /** Droits délégués fictifs : le superviseur de démonstration (user-2) peut clôturer et rouvrir les périodes. */
 const grants = new Map<string, PermissionKey[]>([['user-2', ['PERIODS_CLOSE', 'PERIODS_REOPEN']]])
+
+/** Droits délégués enregistrés d'un compte, pour les routes fictives ouvertes par délégation. */
+export const mockGrantsOf = (userId: string): PermissionKey[] => grants.get(userId) ?? []
 
 /**
  * Droits délégués : « Gestion des droits » (catalogue, lignes, enregistrement avec step-up) et droits du compte connecté.

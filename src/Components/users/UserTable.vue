@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { matchesSearch } from '@/utils/search'
-import { fullName } from '@/utils/people'
+import { fullName, isPhotoMissing } from '@/utils/people'
 import { computed, ref } from 'vue'
 import AppStatusChip from '@/Components/AppStatusChip.vue'
 import UserAvatar from '@/Components/users/UserAvatar.vue'
@@ -58,6 +58,7 @@ const columns: AppDataTableColumn[] = [
       <div class="flex min-h-16 items-center gap-3">
         <UserAvatar :user="user" />
         <div><p class="font-semibold text-[#292d38]">{{ user.firstName }} {{ user.lastName }}</p><p class="text-xs text-[#848484]">{{ user.email }}</p></div>
+        <v-icon v-if="isPhotoMissing(user)" icon="mdi-camera-off-outline" color="warning" size="18" title="Photo manquante" aria-label="Photo manquante" :aria-hidden="false" role="img" />
       </div>
     </template>
     <template #cell-role="{ item: user }">{{ roleLabels[user.role] }}</template>

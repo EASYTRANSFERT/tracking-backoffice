@@ -64,6 +64,12 @@ const router = createRouter({
           meta: { title: 'Nouvel administrateur', allowedRoles: ['operator'] },
         },
         {
+          path: 'companies/:companyId/employees/import',
+          name: 'company-employee-import',
+          component: () => import('@/pages/operator/CompanyEmployeeImportPage.vue'),
+          meta: { title: 'Importer des employés', allowedRoles: ['operator'] },
+        },
+        {
           path: 'offers',
           name: 'offers',
           component: () => import('@/pages/operator/OffersPage.vue'),
@@ -159,6 +165,12 @@ const router = createRouter({
           name: 'admin-user-import',
           component: () => import('@/pages/administrator/UserImportPage.vue'),
           meta: { title: 'Importer les matricules', allowedRoles: ['administrator'] },
+        },
+        {
+          path: 'users/import-employees',
+          name: 'admin-employee-import',
+          component: () => import('@/pages/administrator/EmployeeImportPage.vue'),
+          meta: { title: 'Importer des employés', allowedRoles: ['administrator'] },
         },
         {
           path: 'assignments/import',
