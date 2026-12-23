@@ -11,6 +11,7 @@ import CompanyStatusDialog from '@/Components/companies/CompanyStatusDialog.vue'
 import CompanyAuditTimeline from '@/Components/companies/CompanyAuditTimeline.vue'
 import CompanyModulesCard from '@/Components/companies/CompanyModulesCard.vue'
 import PageHeader from '@/Components/layout/PageHeader.vue'
+import { useEmployeeImportAccess } from '@/composables/useEmployeeImportAccess'
 import { useOperatorStore } from '@/stores/operator.store'
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store'
 
@@ -18,6 +19,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useOperatorStore()
 const feedback = useUiFeedbackStore()
+const { canImportTenantEmployees } = useEmployeeImportAccess()
 const companyId = computed(() => route.params.companyId as string)
 const company = computed(() => store.getCompanyById(companyId.value))
 const offer = computed(() => company.value ? store.getOfferById(company.value.offerId) : undefined)
@@ -96,6 +98,9 @@ async function updateStatus(reason: string) {
         <v-col cols="12" lg="4">
           <AppSectionCard title="Offre attribuée" description="Formule actuellement appliquée" icon="mdi-cash-multiple">
             <template v-if="offer"><p class="text-2xl font-bold text-[#252830]">{{ offer.name }}</p><p class="mt-2 text-sm leading-6 text-[#747985]">{{ offer.description }}</p><v-divider class="my-5" /><div class="flex justify-between text-sm"><span class="text-[#747985]">Limite d’agents</span><strong>{{ offer.maxActiveAgents }}</strong></div></template>
+          </AppSectionCard>
+          <AppSectionCard v-if="canImportTenantEmployees" class="mt-6" title="Personnel" description="Créer les employés de cette entreprise" icon="mdi-account-group-outline">
+            <v-btn block variant="tonal" color="primary" prepend-icon="mdi-account-multiple-plus-outline" :to="{ name: 'company-employee-import', params: { companyId } }">Importer des employés</v-btn>
           </AppSectionCard>
           <CompanyModulesCard class="mt-6" :company="company" />
           <AppSectionCard v-if="administrators.length" class="mt-6" title="Administrateurs" description="Comptes créés pendant cette session" icon="mdi-account-key-outline">

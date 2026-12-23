@@ -6,11 +6,13 @@ import UserTable from '@/Components/users/UserTable.vue';
 import PageHeader from '@/Components/layout/PageHeader.vue';
 import { useAdministratorStore } from '@/stores/administrator.store';
 import { useUiFeedbackStore } from '@/stores/ui-feedback.store';
+import { useEmployeeImportAccess } from '@/composables/useEmployeeImportAccess'
 import type { EnterpriseUser } from '@/types/administrator'
 
 const router = useRouter();
 const store = useAdministratorStore();
 const feedback = useUiFeedbackStore();
+const { canImportEmployees } = useEmployeeImportAccess()
 const { users, knownTeams, canReactivateUsers } = storeToRefs(store)
 const view = (user: EnterpriseUser) => router.push({ name: 'admin-user-details', params: { userId: user.id } });
 store.loadTeamOptions().catch(() => undefined)
@@ -41,6 +43,7 @@ async function changeStatus(user: EnterpriseUser) {
     <template #description>Gérez les membres, leurs rôles et leurs équipes.</template>
     <template #actions>
       <v-btn variant="outlined" color="secondary" prepend-icon="mdi-file-upload-outline" :to="{ name: 'admin-user-import' }">Importer les matricules</v-btn>
+      <v-btn v-if="canImportEmployees" variant="outlined" color="primary" prepend-icon="mdi-account-multiple-plus-outline" :to="{ name: 'admin-employee-import' }">Importer des employés</v-btn>
       <v-btn color="primary" prepend-icon="mdi-account-plus-outline" :to="{ name: 'admin-user-create' }">Nouvel agent</v-btn>
       </template>
       </PageHeader>

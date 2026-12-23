@@ -20,3 +20,6 @@ export const isTeamMember = (user: Pick<EnterpriseUser, 'role'>) => user.role ==
 
 /** Rôle d'un compte de l'entreprise, tel qu'affiché à côté de son nom. */
 export const enterpriseRoleLabels: Record<EnterpriseUserRole, string> = { administrator: 'Administrateur', supervisor: 'Superviseur', generalSupervisor: 'Superviseur général', teamLeader: 'Chef d’équipe', agent: 'Agent' }
+
+/** Agent ou chef d'équipe sans photo de profil (créé par import de fichier, ou avant que la photo ne soit exigée). */
+export const isPhotoMissing = (user: Pick<EnterpriseUser, 'role' | 'photoUrl'>) => isTeamMember(user) && !user.photoUrl
